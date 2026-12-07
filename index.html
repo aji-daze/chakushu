@@ -193,7 +193,39 @@ button{cursor:pointer; background:none; border:0; padding:0; touch-action:manipu
 .nav:disabled{opacity:.3; cursor:default}
 .seg{display:inline-grid; grid-auto-flow:column; border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; flex:none}
 .seg button{font-size:13px; color:var(--ink-2); border-radius:999px; padding:6px 12px; min-height:32px}
-.seg button[aria-pressed="true"]{background:var(--ink); color:var(--bg)}
+.seg button[aria-pressed="true"]{background:var(--ink); color:var(--bg)}
+.cal-sub{display:flex; align-items:center; justify-content:space-between; gap:10px; padding-bottom:8px}
+.seg-sm button{font-size:12px; padding:3px 12px; min-height:28px}
+#cal-title.long{font-size:15px; min-width:0}
+/* 時間割（週・3日）：時間軸つき */
+.tt-scroll{max-height:min(64vh,580px); overflow:auto; border-top:1px solid var(--line); position:relative; overscroll-behavior:contain; touch-action:pan-y}
+.tt-top{position:sticky; top:0; z-index:4; background:var(--bg)}
+.tt-grid{display:grid; grid-template-columns:34px repeat(var(--n),minmax(0,1fr))}
+.tt-d{display:grid; justify-items:center; gap:2px; padding:6px 0 4px; font-size:11px; color:var(--ink-3); border-radius:0}
+.tt-d b{width:26px; height:26px; line-height:26px; border-radius:50%; font-family:var(--f-mono); font-weight:400; font-size:14px; color:var(--ink); text-align:center}
+.tt-d.sun,.tt-d.sun b{color:var(--sun)} .tt-d.sat,.tt-d.sat b{color:var(--sat)}
+.tt-d.sel b{box-shadow:inset 0 0 0 1px var(--ink-3)}
+.tt-d.today b{background:var(--accent); color:var(--bg); box-shadow:none}
+.tt-ad{display:flex; flex-direction:column; gap:2px; padding:0 1px 4px; min-width:0}
+.tt-hol,.tt-chip{font-size:10px; line-height:1.3; border-radius:4px; padding:1px 3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
+.tt-hol{background:color-mix(in srgb,var(--sun) 16%,var(--bg)); color:var(--sun)}
+.tt-chip{background:color-mix(in srgb,var(--accent) 22%,var(--bg)); color:var(--ink)}
+.tt-allday{border-bottom:1px solid var(--line)}
+.tt-body{position:relative}
+.tt-hours{position:relative}
+.tt-hours span{position:absolute; right:4px; font-family:var(--f-mono); font-size:10px; color:var(--ink-3); transform:translateY(-50%); background:var(--bg); padding-inline:1px}
+.tt-hours span:first-child{transform:none}
+.tt-col{position:relative; border-left:1px solid var(--line); border-radius:0; display:block; padding:0; text-align:left; cursor:pointer;
+  background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px); background-size:100% 48px}
+.tt-col.today{background-color:color-mix(in srgb,var(--accent) 7%,transparent)}
+.tt-ev{position:absolute; text-align:left; border-radius:6px; padding:2px 2px 2px 3px; overflow:hidden; font-size:10px; line-height:1.25; color:var(--ink);
+  background:color-mix(in srgb,var(--c,var(--accent)) 26%,var(--bg)); border-left:3px solid var(--c,var(--accent)); min-width:0}
+.tt-ev b{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-weight:500; overflow-wrap:break-word; word-break:normal}
+.tt-ev small{display:block; font-size:10px; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.tt-now{position:absolute; left:-4px; right:0; height:0; border-top:2px solid #E5484D; z-index:3; pointer-events:none}
+.tt-now::before{content:""; position:absolute; left:0; top:-5px; width:8px; height:8px; border-radius:50%; background:#E5484D}
+@media (min-width:820px){ .views[data-screen="cal"] .app{max-width:1080px} .tt-ev{font-size:12px; padding:3px 6px} .tt-ev small{font-size:11px} }
+
 .stamp{display:flex; gap:6px; overflow-x:auto; padding-block:2px 10px; scrollbar-width:none; align-items:center}
 .stamp::-webkit-scrollbar{display:none}
 .stamp .lbl{font-size:11px; color:var(--ink-3); flex:none; letter-spacing:.06em}
@@ -493,9 +525,11 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
         <button data-act="cal-mode" data-v="plan">予定</button><button data-act="cal-mode" data-v="progress">進捗</button>
       </div>
     </div>
+    <div class="cal-sub"><div class="seg seg-sm" id="cal-layout-seg" role="group" aria-label="表示の形"><button data-act="cal-layout" data-v="month">月</button><button data-act="cal-layout" data-v="week">週</button><button data-act="cal-layout" data-v="3day">3日</button></div><button class="kb-link" data-act="cal-today">今日</button></div>
     <div id="cal-stamp"></div>
     <div class="wk" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
     <div class="grid" id="cal-grid"></div>
+    <div id="cal-tt" style="display:none"></div>
     <div id="cal-legend"></div>
     <div id="cal-panel" class="panel"></div>
     <div id="cal-sum" class="sum"></div>
@@ -842,8 +876,8 @@ const VIEWS=["timer","tasks","cal","log","money"];
 let view="timer"; try{ view=localStorage.getItem(VKEY)||"timer"; }catch(e){}
 if(!VIEWS.includes(view)) view="timer";
 const now0=new Date();
-let cal={y:now0.getFullYear(), m:now0.getMonth()+1, sel:dayKey(Date.now()), mode:"plan", stamp:null};
-try{ const c=JSON.parse(localStorage.getItem(CKEY)); if(c&&c.mode) cal.mode=c.mode; }catch(e){}
+let cal={y:now0.getFullYear(), m:now0.getMonth()+1, sel:dayKey(Date.now()), mode:"plan", stamp:null, layout:(window.innerWidth>=820?"week":"month"), ttStart:dayKey(Date.now()), ttBase:6, ttScrolled:false};
+try{ const c=JSON.parse(localStorage.getItem(CKEY)); if(c&&c.mode) cal.mode=c.mode; if(c&&["month","week","3day"].includes(c.layout)) cal.layout=c.layout; }catch(e){}
 
 function save(){ state.rev=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){ toast("保存できませんでした。端末の空き容量を確認してください。"); } pushWidget(); }
 const saveTimer=()=>{ try{ localStorage.setItem(TKEY,JSON.stringify(timer)); }catch(e){} pushWidget(); };
@@ -957,6 +991,7 @@ function setView(v,fromPop){
   if(v!=="cal") cal.stamp=null;
   if(v==="log") renderLog();
   if(v==="money") renderMoney();
+  if(v!=="cal") cal.ttScrolled=false;
   if(v==="cal") renderCal();
   if(v==="timer"){ renderTimerView(); requestAnimationFrame(fitRing); }
   scroller.scrollTop=0;
@@ -1121,10 +1156,11 @@ let rollKey=dayKey(Date.now());
 function dayRoll(){
   const k=dayKey(Date.now()); if(k===rollKey) return;
   rollKey=k; const d=new Date();
-  cal.y=d.getFullYear(); cal.m=d.getMonth()+1; cal.sel=k;
+  cal.y=d.getFullYear(); cal.m=d.getMonth()+1; cal.sel=k; cal.ttStart=k; cal.ttScrolled=false;
   renderCal(); pushWidget();
 }
 setInterval(dayRoll,60000);
+setInterval(()=>{ if(view==="cal"&&ttOn()&&$("tt-scroll")) renderTT(); },60000);   // 現在時刻の線を動かす
 document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); tick(); syncWake(); clearNotifications(); dxTick(); dxRefresh(true); } });
 
 /* ================= tasks ================= */
@@ -1219,7 +1255,7 @@ function jpHolidays(y){
 const holName=k=>jpHolidays(+k.slice(0,4))[k]||"";
 
 /* ================= calendar ================= */
-function saveCal(){ try{ localStorage.setItem(CKEY,JSON.stringify({mode:cal.mode})); }catch(e){} }
+function saveCal(){ try{ localStorage.setItem(CKEY,JSON.stringify({mode:cal.mode,layout:cal.layout})); }catch(e){} }
 function progressOf(k){
   const ss=state.sessions.filter(s=>dayKey(s.at)===k);
   const min=ss.reduce((a,s)=>a+s.min,0), pomos=ss.filter(s=>s.complete&&s.kind!=="quick").length;
@@ -1229,10 +1265,78 @@ function progressOf(k){
 }
 const level=min=>min<=0?0:min<25?1:min<60?2:min<120?3:4;
 function shiftMonth(d){ cal.m+=d; if(cal.m<1){ cal.m=12; cal.y--; } if(cal.m>12){ cal.m=1; cal.y++; } renderCal(); }
+/* ---------- 時間割（週・3日）：Googleカレンダーのような時間軸つきの表示 ---------- */
+const TT_HOUR=48;
+function ttOn(){ return cal.mode==="plan"&&cal.layout!=="month"; }
+function ttDays(){ return cal.layout==="3day"?3:7; }
+function keyAdd(k,n){ const p=parseKey(k); return dayKey(new Date(p.y,p.m-1,p.d+n)); }
+function ttStartKey(){ const k=cal.ttStart||cal.sel; return cal.layout==="3day"?k:keyAdd(k,-parseKey(k).date.getDay()); }
+function ttShift(dir){
+  const n=ttDays(); cal.ttStart=keyAdd(ttStartKey(),dir*n);
+  const ks=Array.from({length:n},(_,i)=>keyAdd(cal.ttStart,i)); if(!ks.includes(cal.sel)) cal.sel=ks[0];
+  const p=parseKey(cal.sel); cal.y=p.y; cal.m=p.m; renderCal();
+}
+// 重なる予定を、横に並べて置く
+function ttLayout(items){
+  items.sort((a,b)=>a.s-b.s||b.e-a.e);
+  const out=[]; let cluster=[], end=-1;
+  const flush=()=>{ const cols=[]; cluster.forEach(it=>{ let c=0; while(cols[c]!=null&&cols[c]>it.s) c++; cols[c]=it.e; it.col=c; }); cluster.forEach(it=>it.n=cols.length); out.push(...cluster); cluster=[]; };
+  items.forEach(it=>{ if(cluster.length&&it.s>=end){ flush(); end=-1; } cluster.push(it); end=Math.max(end,it.e); });
+  if(cluster.length) flush();
+  return out;
+}
+function renderTT(){
+  const root=$("cal-tt"); if(!root) return;
+  const old=$("tt-scroll"), prevTop=old?old.scrollTop:0;
+  const n=ttDays(), start=ttStartKey(), keys=Array.from({length:n},(_,i)=>keyAdd(start,i)), today=dayKey(Date.now());
+  const per={}, allday={}; keys.forEach(k=>{ per[k]=[]; allday[k]=[]; });
+  const short=t=>fmtT(t).replace(":00","");
+  state.shifts.forEach(sh=>{ if(!per[sh.date]) return; const j=jobById(sh.jobId), t=typeById(sh.typeId); const a=toMin(sh.start); let b=toMin(sh.end); if(b<=a) b=1440;
+    per[sh.date].push({kind:"shift",id:sh.id,s:a,e:b,color:j?j.color:JOB_COLORS[0],title:j?j.name:"シフト",sub:(t?t.name+" ":"")+short(sh.start)+"–"+short(sh.end)}); });
+  state.events.forEach(ev=>{ if(!per[ev.date]) return; if(!ev.start){ allday[ev.date].push(ev); return; }
+    const a=toMin(ev.start); let b=ev.end?toMin(ev.end):a+60; if(b<=a) b=Math.min(1440,a+60);
+    per[ev.date].push({kind:"event",id:ev.id,s:a,e:b,color:"",title:ev.title,sub:fmtT(ev.start)+(ev.end?"–"+fmtT(ev.end):"")}); });
+  let minS=360; keys.forEach(k=>per[k].forEach(it=>{ minS=Math.min(minS,it.s); }));
+  const baseH=Math.max(0,Math.min(6,Math.floor(minS/60))), baseMin=baseH*60; cal.ttBase=baseH;
+  const H=(24-baseH)*TT_HOUR;
+  const nowD=new Date(), nowMin=nowD.getHours()*60+nowD.getMinutes();
+  let head="", ad="", body="", anyAd=false;
+  keys.forEach(k=>{ const p=parseKey(k), dow=p.date.getDay(), hol=holName(k);
+    head+=`<button class="tt-d${k===today?" today":""}${k===cal.sel?" sel":""}${dow===0||hol?" sun":dow===6?" sat":""}" data-act="day" data-k="${k}" aria-label="${p.m}月${p.d}日${hol?"（"+esc(hol)+"）":""}"><span>${WD[dow]}</span><b>${p.d}</b></button>`;
+    if(hol||allday[k].length) anyAd=true;
+    ad+=`<div class="tt-ad">${hol?`<span class="tt-hol">${esc(hol)}</span>`:""}${allday[k].map(ev=>`<button class="tt-chip" data-act="edit-event" data-id="${ev.id}">${esc(ev.title)}</button>`).join("")}</div>`;
+    const lay=ttLayout(per[k]);
+    body+=`<div class="tt-col${k===today?" today":""}" data-act="tt-slot" data-k="${k}" style="height:${H}px">`+lay.map(it=>{
+      const top=(it.s-baseMin)/60*TT_HOUR, h=Math.max(20,(it.e-it.s)/60*TT_HOUR-1), w=100/it.n, l=it.col*w;
+      return `<button class="tt-ev ${it.kind}" data-act="${it.kind==="shift"?"edit-shift":"edit-event"}" data-id="${it.id}" style="top:${top}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 2px)${it.color?";--c:"+it.color:""}"><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></button>`; }).join("")
+      +(k===today&&nowMin>=baseMin?`<i class="tt-now" style="top:${(nowMin-baseMin)/60*TT_HOUR}px"></i>`:"")+`</div>`;
+  });
+  const hours=Array.from({length:24-baseH},(_,i)=>`<span style="top:${i*TT_HOUR}px">${baseH+i}:00</span>`).join("");
+  const a0=parseKey(keys[0]), z0=parseKey(keys[n-1]);
+  const title=a0.m===z0.m?`${a0.y}年${a0.m}月`:(a0.y===z0.y?`${a0.y}年${a0.m}月〜${z0.m}月`:`${a0.y}年${a0.m}月〜${z0.y}年${z0.m}月`);
+  $("cal-title").textContent=title; $("cal-title").classList.toggle("long",title.length>9);
+  root.style.display="";
+  root.innerHTML=`<div class="tt-scroll" id="tt-scroll" style="--n:${n}"><div class="tt-top"><div class="tt-grid"><span></span>${head}</div>${anyAd?`<div class="tt-grid tt-allday"><span></span>${ad}</div>`:""}</div>
+    <div class="tt-grid tt-body"><div class="tt-hours" style="height:${H}px">${hours}</div>${body}</div></div>`;
+  const sc=$("tt-scroll");
+  if(cal.ttScrolled) sc.scrollTop=prevTop;
+  else { sc.scrollTop=Math.max(0,(Math.max(nowMin,8*60)-60-baseMin)/60*TT_HOUR); cal.ttScrolled=true; }
+}
+$("cal-tt").addEventListener("touchstart",e=>{ swX=e.touches[0].clientX; swY=e.touches[0].clientY; },{passive:true});
+$("cal-tt").addEventListener("touchend",e=>{
+  if(swX==null) return; const t=e.changedTouches[0], dx=t.clientX-swX, dy=t.clientY-swY; swX=null;
+  if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.8){ swipedAt=Date.now(); ttShift(dx<0?1:-1); }
+},{passive:true});
 function renderCal(){
   const {y,m}=cal;
   $("cal-title").textContent=`${y}年${m}月`;
   document.querySelectorAll('[data-act="cal-mode"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===cal.mode)));
+  const tt=ttOn();
+  $("cal-layout-seg").style.display=cal.mode==="plan"?"":"none";
+  document.querySelectorAll('[data-act="cal-layout"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===cal.layout)));
+  document.querySelector("#v-cal .wk").style.display=tt?"none":""; $("cal-grid").style.display=tt?"none":"";
+  if(!tt){ $("cal-tt").style.display="none"; $("cal-tt").innerHTML=""; $("cal-title").classList.remove("long"); }
+  else { cal.stamp=null; $("cal-stamp").innerHTML=""; $("cal-legend").innerHTML=""; renderTT(); renderCalPanel(); renderCalSum(); return; }
   if(cal.stamp&&cal.stamp!=="erase"&&!typeById(cal.stamp)) cal.stamp=null;
   if(cal.mode==="plan"&&state.shiftTypes.length){
     $("cal-stamp").innerHTML=`<div class="stamp"><span class="lbl">シフトを押す</span>${state.shiftTypes.map(t=>{ const j=jobById(t.jobId);
@@ -1348,11 +1452,11 @@ $("cal-grid").addEventListener("touchend",e=>{
 },{passive:true});
 
 /* ---- sheets: event ---- */
-function openEvent(id){
+function openEvent(id,pre){
   const e=id?state.events.find(x=>x.id===id):null;
   $("ev-t").textContent=e?"予定を編集":"予定を追加";
-  $("ev-id").value=e?e.id:""; $("ev-title").value=e?e.title:""; $("ev-date").value=e?e.date:cal.sel;
-  $("ev-start").value=e?e.start||"":""; $("ev-end").value=e?e.end||"":""; $("ev-note").value=e?e.note||"":"";
+  $("ev-id").value=e?e.id:""; $("ev-title").value=e?e.title:""; $("ev-date").value=e?e.date:((pre&&pre.date)||cal.sel);
+  $("ev-start").value=e?e.start||"":((pre&&pre.start)||""); $("ev-end").value=e?e.end||"":((pre&&pre.end)||""); $("ev-note").value=e?e.note||"":"";
   resetDel("ev-del",!e);
   openSheet("d-event"); if(!e) setTimeout(()=>$("ev-title").focus(),80);
 }
@@ -2316,8 +2420,17 @@ document.addEventListener("click",e=>{
     case "import": $("import-file").click(); break;
 
     /* calendar */
-    case "cal-prev": shiftMonth(-1); break;
-    case "cal-next": shiftMonth(1); break;
+    case "cal-prev": if(ttOn()) ttShift(-1); else shiftMonth(-1); break;
+    case "cal-next": if(ttOn()) ttShift(1); else shiftMonth(1); break;
+    case "cal-layout": cal.layout=b.dataset.v; cal.stamp=null; cal.ttScrolled=false;
+      if(cal.layout==="month"){ const p=parseKey(cal.sel); cal.y=p.y; cal.m=p.m; } else cal.ttStart=cal.sel;
+      saveCal(); renderCal(); break;
+    case "cal-today": { const k=dayKey(Date.now()), p=parseKey(k); cal.sel=k; cal.ttStart=k; cal.y=p.y; cal.m=p.m; cal.ttScrolled=false; renderCal(); break; }
+    case "tt-slot": {
+      if(Date.now()-swipedAt<400) break;
+      const r=b.getBoundingClientRect(), mins=Math.floor(((e.clientY-r.top)/TT_HOUR*60+cal.ttBase*60)/30)*30;
+      const st=Math.max(0,Math.min(23*60,mins)), en=Math.min(24*60-1,st+60);
+      cal.sel=b.dataset.k; openEvent(null,{date:b.dataset.k,start:hhmm(st),end:hhmm(en)}); break; }
     case "cal-mode": cal.mode=b.dataset.v; cal.stamp=null; saveCal(); renderCal(); break;
     case "stamp": cal.stamp=cal.stamp===id?null:id; renderCal(); break;
     case "day": {
