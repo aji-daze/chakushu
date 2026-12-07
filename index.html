@@ -783,6 +783,9 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
   <div class="set"><div class="set-l"><label for="dx-bed-on">寝る前のお知らせ</label><small id="dx-bed-note">決めた時刻に「そろそろ置く時間」と知らせます（アプリ版）</small></div><input type="checkbox" class="switch" id="dx-bed-on"></div>
   <div class="set"><div class="set-l"><label for="dx-bed">お知らせの時刻</label></div><input class="inp mono" style="max-width:7em; text-align:right" type="time" id="dx-bed"></div>
   <div class="set"><div class="set-l"><span>使用状況へのアクセス</span><small id="dx-acc-note">画面時間を数えるために必要です。端末の中だけで集計します（アプリ版）</small></div><button class="act" data-act="dx-grant" id="dx-acc-btn">許可する</button></div>
+  <p class="group-label">他の端末と同期（Googleドライブ）</p>
+  <div class="set" style="display:block"><div class="set-l"><span id="sync-state">同期していません</span><small id="sync-note"></small></div>
+    <div class="actions" id="sync-btns" style="margin-top:8px"></div></div>
   <p class="group-label">データ</p>
   <div class="set"><div class="set-l"><span>バックアップを書き出す</span><small>機種変更やアプリの削除に備えて保存</small></div><button class="act" data-act="export">書き出す</button></div>
   <div class="set"><div class="set-l"><span>バックアップから戻す</span><small id="import-note">書き出したファイルを読み込む（今のデータは置き換わります）</small></div><button class="act" data-act="import">読み込む</button></div>
@@ -879,7 +882,7 @@ const now0=new Date();
 let cal={y:now0.getFullYear(), m:now0.getMonth()+1, sel:dayKey(Date.now()), mode:"plan", stamp:null, layout:(window.innerWidth>=820?"week":"month"), ttStart:dayKey(Date.now()), ttBase:6, ttScrolled:false};
 try{ const c=JSON.parse(localStorage.getItem(CKEY)); if(c&&c.mode) cal.mode=c.mode; if(c&&["month","week","3day"].includes(c.layout)) cal.layout=c.layout; }catch(e){}
 
-function save(){ state.rev=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){ toast("保存できませんでした。端末の空き容量を確認してください。"); } pushWidget(); }
+function save(){ state.rev=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){ toast("保存できませんでした。端末の空き容量を確認してください。"); } pushWidget(); syncSoon(); }
 const saveTimer=()=>{ try{ localStorage.setItem(TKEY,JSON.stringify(timer)); }catch(e){} pushWidget(); };
 
 /* ---------- Androidアプリ版との連携（ブラウザ版では何もしない） ---------- */
@@ -1161,7 +1164,7 @@ function dayRoll(){
 }
 setInterval(dayRoll,60000);
 setInterval(()=>{ if(view==="cal"&&ttOn()&&$("tt-scroll")) renderTT(); },60000);   // 現在時刻の線を動かす
-document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); tick(); syncWake(); clearNotifications(); dxTick(); dxRefresh(true); } });
+document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); syncSoon(600); tick(); syncWake(); clearNotifications(); dxTick(); dxRefresh(true); } });
 
 /* ================= tasks ================= */
 const openRows=new Set(); let armed=null, rowsInit=false;
@@ -2246,6 +2249,115 @@ $("d-detox").addEventListener("close",()=>{ $("d-detox").classList.remove("dx-ru
 
 /* ================= settings ================= */
 const NUMS=[["focus","集中","分",5,60,5],["short","小休憩","分",1,15,1],["long","長い休憩","分",5,40,5],["every","長い休憩までの回数","回",2,8,1]];
+/* ================= 他の端末と同期（Googleドライブのファイル） =================
+   ドライブ上の1つのファイル（ConTodo-sync.json）に、データをまるごと書く／読む。
+   アプリ版（Android）はドライブの「ファイルの保存先」を使い、PC は「Google ドライブ」フォルダのファイルを直接使う。
+   Googleのパスワードやトークンは扱わない。新しいほうを残し、両方で変えたときは、予定やレシートなどを合わせる。 */
+const SYNC_KEY="contodo.sync", DEVICE_SETTINGS=["notify","wake","vibrate","sound"];
+let syncMeta={}; try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){}
+const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,at:syncMeta.at})); }catch(e){} };
+const syncNative=()=>{ const n=native(); return n&&n.syncPick&&n.syncRead&&n.syncWrite?n:null; };
+const fsaOK=()=>!native()&&typeof window.showSaveFilePicker==="function"&&typeof window.showOpenFilePicker==="function";
+let syncStatus="", syncNeedPerm=false, syncBusy=false, syncT=0, syncId=0; const syncWait={};
+const idb=(mode,fn)=>new Promise((res,rej)=>{ const r=indexedDB.open("contodo-sync",1); r.onupgradeneeded=()=>r.result.createObjectStore("h"); r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{ const tx=r.result.transaction("h",mode), q=fn(tx.objectStore("h")); tx.oncomplete=()=>res(q&&q.result); tx.onerror=()=>rej(tx.error); }; });
+window.__syncDone=(id,ok,text)=>{ const w=syncWait[id]; if(!w) return; delete syncWait[id]; ok?w.res(text):w.rej(new Error(text)); };
+const syncCall=(fn,...a)=>new Promise((res,rej)=>{ const id=++syncId; syncWait[id]={res,rej};
+  setTimeout(()=>{ if(syncWait[id]){ delete syncWait[id]; rej(new Error("時間がかかりすぎました")); } },60000);
+  try{ syncNative()[fn](id,...a); }catch(e){ delete syncWait[id]; rej(e); } });
+async function syncHandle(){ return await idb("readonly",s=>s.get("file")); }
+async function syncRead(){
+  if(syncMeta.kind==="native") return await syncCall("syncRead");
+  const h=await syncHandle(); if(!h) throw new Error("ファイルが選ばれていません");
+  if(await h.queryPermission({mode:"readwrite"})!=="granted"){ const e=new Error("permission"); e.perm=true; throw e; }
+  return await (await h.getFile()).text();
+}
+async function syncWrite(text){
+  if(syncMeta.kind==="native"){ await syncCall("syncWrite",text); return; }
+  const h=await syncHandle(); if(!h) throw new Error("ファイルが選ばれていません");
+  const w=await h.createWritable(); await w.write(text); await w.close();
+}
+// 端末ごとの設定（通知・画面オン・振動・音）と、いま進行中の「置く」は、同期しない
+function syncPayload(){ const o=JSON.parse(JSON.stringify(state)); if(o.detox) o.detox.session=null; DEVICE_SETTINGS.forEach(k=>{ delete o.settings[k]; }); return o; }
+function applyRemote(d){
+  const dev={}; DEVICE_SETTINGS.forEach(k=>{ dev[k]=S()[k]; }); const sess=state.detox&&state.detox.session;
+  try{ localStorage.setItem("contodo.syncBackup",JSON.stringify(state)); }catch(e){}   // 取り込む前の自分のデータを、念のため残す
+  const n=migrate(JSON.parse(JSON.stringify(d)));
+  DEVICE_SETTINGS.forEach(k=>{ if(dev[k]!==undefined) n.settings[k]=dev[k]; }); if(n.detox) n.detox.session=sess||null;
+  state=n; try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){}
+  applyTheme(); rowsInit=false; openRows.clear(); renderSettings(); renderAll(); pushWidget();
+}
+// 両方の端末で変えたとき：新しいほうを土台に、もう一方にだけある予定・タスク・記録・レシートなどを足す（消した分は戻ることがある）
+function mergeStates(a,b){
+  const [nw,od]=(Number(a.rev)||0)>=(Number(b.rev)||0)?[a,b]:[b,a], out=JSON.parse(JSON.stringify(nw));
+  const union=(x,y)=>{ if(!Array.isArray(x)||!Array.isArray(y)) return; const ids=new Set(x.map(v=>v&&v.id)); y.forEach(v=>{ if(v&&!ids.has(v.id)){ x.push(v); ids.add(v.id); } }); };
+  ["tasks","sessions","parking","events","jobs","shiftTypes","shifts"].forEach(k=>union(out[k],od[k]));
+  if(out.money&&od.money){ union(out.money.receipts,od.money.receipts); union(out.money.fixed,od.money.fixed); }
+  out.tasks=(out.tasks||[]).filter(t=>!t.sample||!(od.tasks||[]).concat(nw.tasks||[]).some(x=>!x.sample));
+  out.rev=Date.now(); return out;
+}
+function syncSoon(ms){ try{ if(!syncMeta.kind) return; clearTimeout(syncT); syncT=setTimeout(()=>syncRun(false),ms==null?4000:ms); }catch(e){} }   // 起動の途中で呼ばれても止まらないように
+async function syncRun(manual){
+  if(!syncMeta.kind||syncBusy) return; syncBusy=true; syncStatus="同期しています…"; renderSync();
+  try{
+    let remote=null, text=String(await syncRead()||"").trim();
+    if(text){ let j=null; try{ j=JSON.parse(text); }catch(e){} if(j&&j.v===1&&Array.isArray(j.tasks)) remote=j; else throw new Error("同期ファイルの中身が、ConTodoのデータではありません"); }
+    const last=Number(syncMeta.lastRev)||0, lr=remote?Number(remote.rev)||0:0, ll=Number(state.rev)||0;
+    let act;
+    if(!remote) act="push";
+    else if(lr===ll) act="none";
+    else if(ll===0||(ll<=last&&lr>last)) act="pull";        // この端末は変えていない → 向こうを取り込む
+    else if(lr<=last&&ll>last) act="push";                  // 向こうは変わっていない → こちらを書く
+    else act="merge";
+    if(act==="pull"){ applyRemote(remote); if(manual) toast("他の端末の変更を取り込みました。"); }
+    else if(act==="merge"){ applyRemote(mergeStates(syncPayload(),remote)); await syncWrite(JSON.stringify(syncPayload())); if(manual) toast("両方の変更を合わせました。"); }
+    else if(act==="push"){ await syncWrite(JSON.stringify(syncPayload())); }
+    syncMeta.lastRev=Number(state.rev)||0; syncMeta.at=Date.now(); saveSyncMeta(); syncNeedPerm=false;
+    syncStatus=""; if(manual&&act!=="pull"&&act!=="merge") toast("同期しました。");
+  }catch(e){
+    if(e&&e.perm){ syncNeedPerm=true; syncStatus="同期を続けるには、「同期を再開」を押してください"; }
+    else syncStatus="同期できませんでした："+String((e&&e.message)||e).slice(0,80);
+    if(manual&&!syncNeedPerm) toast(syncStatus);
+  }finally{ syncBusy=false; renderSync(); }
+}
+async function syncPerm(){
+  try{ const h=await syncHandle(); if(h&&await h.requestPermission({mode:"readwrite"})==="granted"){ syncNeedPerm=false; syncRun(true); } else toast("ファイルの許可が必要です。"); }catch(e){ toast("許可できませんでした。"); }
+}
+async function syncPick(mode){
+  const n=syncNative();
+  if(n){ try{ n.syncPick(mode); }catch(e){ toast("ファイルを選ぶ画面を開けませんでした。"); } return; }
+  if(!fsaOK()){ toast("このブラウザでは、同期に使えません。PCのChromeかEdgeで開いてください。"); return; }
+  try{
+    const types=[{description:"ConTodoの同期ファイル",accept:{"application/json":[".json"]}}];
+    const h=mode==="new"?await window.showSaveFilePicker({suggestedName:"ConTodo-sync.json",types}):(await window.showOpenFilePicker({types}))[0];
+    await idb("readwrite",s=>s.put(h,"file"));
+    syncMeta={kind:"fsa",name:h.name,lastRev:0}; saveSyncMeta(); renderSync(); syncRun(true);
+  }catch(e){ if(!e||e.name!=="AbortError") toast("ファイルを選べませんでした。"); }
+}
+window.__syncPicked=name=>{ syncMeta={kind:"native",name:String(name||"同期ファイル"),lastRev:0}; saveSyncMeta(); renderSync(); syncRun(true); };
+async function syncOff(){
+  syncMeta={}; try{ localStorage.removeItem(SYNC_KEY); }catch(e){}
+  try{ await idb("readwrite",s=>s.delete("file")); }catch(e){}
+  try{ const n=syncNative(); if(n&&n.syncClear) n.syncClear(); }catch(e){}
+  syncStatus=""; syncNeedPerm=false; renderSync(); toast("同期をやめました。ドライブのファイルは、そのまま残ります。");
+}
+function renderSync(){
+  const st=$("sync-state"); if(!st) return;
+  const n=syncNative(), can=!!n||fsaOK(), on=!!syncMeta.kind, at=syncMeta.at?new Date(syncMeta.at):null;
+  st.textContent=on?`同期中：${syncMeta.name||"ファイル"}`:"同期していません";
+  let note;
+  if(on) note=syncStatus||(at?`最後に同期：${at.getMonth()+1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())}。変えると、数秒後に自動で書き込みます。`:"");
+  else if(n) note="Googleドライブのファイルを使います。使うアカウントを選んで、「新しく作る」。もう一方の端末（PC）では、同じファイルを選びます。";
+  else if(fsaOK()) note="PCの「Google ドライブ」フォルダ（デスクトップ版アプリ）の中に、ファイルを作る／選びます。スマホのアプリ版でも、同じファイルを選びます。";
+  else if(native()) note="アプリを最新版にすると、同期できます。";
+  else note="同期は、PCのChrome／Edge（インストールしたアプリ）と、Androidのアプリ版で使えます。";
+  $("sync-note").textContent=note;
+  $("sync-btns").innerHTML=on
+    ?`<button class="act" data-act="sync-now">今すぐ同期</button>${syncNeedPerm?'<button class="act primary" data-act="sync-perm">同期を再開</button>':""}<button class="act" data-act="sync-off">同期をやめる</button>`
+    :(can?`<button class="act primary" data-act="sync-new">ドライブに新しく作る</button><button class="act" data-act="sync-open">ドライブのファイルを選ぶ</button>`:"");
+}
+setInterval(()=>{ if(syncMeta.kind&&visible()) syncRun(false); },300000);
+setTimeout(()=>syncSoon(800),0);
 function renderSettings(){
   $("set-nums").innerHTML=NUMS.map(([k,l,u])=>`<div class="set"><div class="set-l"><span>${l}</span></div>
     <div class="stepper"><button data-act="num" data-k="${k}" data-d="-1" aria-label="${l}を減らす">−</button><output class="mono" id="o-${k}">${S()[k]}${u}</output><button data-act="num" data-k="${k}" data-d="1" aria-label="${l}を増やす">＋</button></div></div>`).join("");
@@ -2258,6 +2370,7 @@ function renderSettings(){
   renderDetoxSettings();
 }
 function renderDetoxSettings(){
+  renderSync();
   const d=state.detox, n=native(), full=!!(n&&n.usageAccess);
   $("dx-goal-o").textContent=d.goal?dxDur(d.goal):"オフ";
   $("dx-nudge").checked=!!d.nudge; $("dx-bed-on").checked=!!d.bedOn; $("dx-bed").value=d.bed||"23:00";
@@ -2422,6 +2535,11 @@ document.addEventListener("click",e=>{
     /* calendar */
     case "cal-prev": if(ttOn()) ttShift(-1); else shiftMonth(-1); break;
     case "cal-next": if(ttOn()) ttShift(1); else shiftMonth(1); break;
+    case "sync-new": syncPick("new"); break;
+    case "sync-open": syncPick("open"); break;
+    case "sync-now": syncRun(true); break;
+    case "sync-perm": syncPerm(); break;
+    case "sync-off": syncOff(); break;
     case "cal-layout": cal.layout=b.dataset.v; cal.stamp=null; cal.ttScrolled=false;
       if(cal.layout==="month"){ const p=parseKey(cal.sel); cal.y=p.y; cal.m=p.m; } else cal.ttStart=cal.sel;
       saveCal(); renderCal(); break;
