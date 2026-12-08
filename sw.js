@@ -1,4 +1,4 @@
-const CACHE = "contodo-v18";
+const CACHE = "contodo-v19";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
@@ -8,7 +8,8 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      // 同じドメインの別アプリ（DESK・メモなど）の保存版は消さない
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("contodo-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -17,13 +18,17 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
 
-  // ページ本体: ブラウザの一時保存を使わずネットから取得（更新をすぐ反映）、つながらなければ保存版
+  // ページ本体: ネットから最新を取る（更新をすぐ反映）。つながらない・4秒で返ってこないときは保存版で開く
   if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req.url, { cache: "no-cache", credentials: "same-origin" })
-        .then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", copy)); } return res; })
-        .catch(() => caches.match("./index.html"))
-    );
+    const net = fetch(req.url, { cache: "no-cache", credentials: "same-origin" })
+      .then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", copy)); } return res; });
+    const saved = () => caches.match("./index.html").then(hit => hit || net);
+    e.respondWith(new Promise(resolve => {
+      let done = false;
+      const fin = p => { if (!done) { done = true; resolve(p); } };
+      const t = setTimeout(() => fin(saved()), 4000);
+      net.then(res => { clearTimeout(t); fin(res); }).catch(() => { clearTimeout(t); fin(saved()); });
+    }));
     return;
   }
 
