@@ -331,6 +331,33 @@ button{cursor:pointer; background:none; border:0; padding:0; touch-action:manipu
 .hint-list{margin:0; padding:0; list-style:none; font-size:13px; color:var(--ink-2)}
 .hint-list li{padding-block:8px; border-bottom:1px solid var(--line)}
 
+/* write（執筆記録） */
+.wr-today{display:flex; align-items:flex-end; justify-content:space-between; gap:12px}
+.wr-ok{font-size:12px; color:var(--ink-2); display:inline-flex; align-items:center; gap:6px; padding-bottom:6px; white-space:nowrap}
+.wr-ok svg{width:18px; height:18px; fill:none; stroke:var(--ink-3); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round}
+.wr-ok.on svg{stroke:var(--rest)}
+.wr-kindsum{display:flex; flex-wrap:wrap; gap:2px 14px; font-size:12px; color:var(--ink-2); margin:4px 0 0; min-height:1.6em}
+.wr-kinds{display:flex; gap:6px; margin-top:14px}
+.wr-kinds .chip{flex:1 1 auto; justify-content:center; min-height:40px; padding-inline:8px; font-size:13px}
+.wr-kinds .chip[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.wr-line{display:flex; align-items:center; gap:10px; margin-top:8px}
+.wr-line .inp{flex:1; font-family:var(--f-mono); font-size:24px}
+.wr-line .act{flex:none; min-height:44px; padding-inline:22px}
+.wr-more summary{font-size:12px; color:var(--ink-3); padding-block:12px 6px; cursor:pointer; min-height:40px}
+.wr-form{padding-bottom:14px; border-bottom:1px solid var(--line)}
+.wr-sec{padding-block:22px 4px}
+.wr-of{font-family:var(--f-body); font-size:12px; color:var(--ink-2); margin-left:4px}
+.wr-legend{display:flex; gap:16px; font-size:11px; color:var(--ink-2); margin:12px 0 2px}
+.wr-legend span{display:inline-flex; align-items:center; gap:6px}
+.wr-legend i{width:18px; height:0; border-top:2px solid var(--accent)}
+.wr-legend i.plan{border-top:1.5px dashed var(--ink-3)}
+.chart .plan{stroke:var(--ink-3); stroke-width:1.5; stroke-dasharray:4 4; fill:none}
+.chart .real{stroke:var(--accent); stroke-width:2; fill:none; stroke-linejoin:round; stroke-linecap:round}
+.chart .dot{fill:var(--accent); stroke:var(--bg); stroke-width:2}
+.chart .chk{fill:var(--bg); stroke:var(--ink-3); stroke-width:1.5}
+.wr-src{border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:10px; color:var(--ink-3)}
+.wr-alt{display:grid; grid-template-columns:minmax(0,1fr) 9.5em; gap:12px}
+
 /* money（家計簿） */
 .kb-top{display:flex; align-items:center; justify-content:space-between; gap:10px; padding-block:14px 4px}
 .kb-total{font-family:var(--f-mono); font-weight:300; font-size:38px; line-height:1.15; font-variant-numeric:tabular-nums; margin:2px 0 0}
@@ -406,9 +433,10 @@ dialog.dx-run .grab{display:none}
 /* tab bar */
 .tabbar{flex:none; height:calc(var(--tabbar) + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom);
   background:var(--bg); border-top:1px solid var(--line); display:flex; justify-content:center}
-.tabbar-in{display:grid; grid-template-columns:repeat(5,1fr); width:100%; max-width:460px; padding-inline:8px}
-.tab{display:grid; place-items:center; align-content:center; gap:4px; font-size:12px; color:var(--ink-3); letter-spacing:.06em; min-width:0}
+.tabbar-in{display:flex; width:100%; max-width:460px; padding-inline:8px}   /* 文字数に応じた幅。残りを均等に分ける */
+.tab{flex:1 1 auto; display:grid; place-items:center; align-content:center; gap:4px; font-size:12px; color:var(--ink-3); letter-spacing:.06em; min-width:0}
 .tab span{white-space:nowrap}
+#tab-timer-label{min-width:4.3em; text-align:center}
 @media (max-width:360px){ .tab{font-size:11px; letter-spacing:0} }
 .tab i{width:4px; height:4px; border-radius:50%; background:transparent}
 .tab[aria-current="page"]{color:var(--ink)}
@@ -553,6 +581,24 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
     <div id="cal-sum" class="sum"></div>
   </section>
 
+  <section id="v-write" hidden aria-label="執筆">
+    <div class="view-head"><h2>執筆</h2><p id="wr-sub"></p></div>
+    <div id="wr-alert"></div>
+    <div id="wr-today"></div>
+    <form class="wr-form" id="f-wquick" data-kind="main" autocomplete="off">
+      <div class="wr-kinds" role="group" aria-label="種類"><button type="button" class="chip" data-act="wr-kind" data-k="main" aria-pressed="true">応募作</button><button type="button" class="chip" data-act="wr-kind" data-k="B" aria-pressed="false">B</button><button type="button" class="chip" data-act="wr-kind" data-k="C" aria-pressed="false">C</button><button type="button" class="chip" data-act="wr-kind" data-k="D" aria-pressed="false">D</button><button type="button" class="chip" data-act="wr-kind" data-k="E" aria-pressed="false">E</button><button type="button" class="chip" data-act="wr-kind" data-k="A" aria-pressed="false">A 筆写</button></div>
+      <div class="wr-line"><input class="inp" type="text" inputmode="numeric" id="wq-chars" aria-label="字数" placeholder="字数" maxlength="9" enterkeyhint="done"><button type="submit" class="act primary">記録する</button></div>
+      <div class="frm wr-drill" hidden><label for="wq-topic">お題（任意）</label><input class="inp" type="text" id="wq-topic" maxlength="120">
+        <label for="wq-note">一行メモ（任意）</label><input class="inp" type="text" id="wq-note" maxlength="200" placeholder="例：比喩の位置と理由"></div>
+      <details class="wr-more"><summary>見出し・分・日付</summary>
+        <div class="frm"><label for="wq-heading">見出し（任意）</label><input class="inp" type="text" id="wq-heading" maxlength="60"></div>
+        <div class="two"><div class="frm"><label for="wq-min">分（任意）</label><input class="inp" type="text" inputmode="numeric" id="wq-min" maxlength="4"></div>
+          <div class="frm"><label for="wq-date">日付</label><input class="inp" type="date" id="wq-date"></div></div>
+      </details>
+    </form>
+    <div id="write"></div>
+  </section>
+
   <section id="v-log" hidden aria-label="記録">
     <div class="view-head"><h2>記録</h2><p>この端末に保存</p></div>
     <div id="log"></div>
@@ -569,10 +615,49 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
     <button class="tab" data-view="timer" aria-current="page"><span id="tab-timer-label">タイマー</span><i></i></button>
     <button class="tab" data-view="tasks"><span>タスク</span><i></i></button>
     <button class="tab" data-view="cal"><span>カレンダー</span><i></i></button>
+    <button class="tab" data-view="write"><span>執筆</span><i></i></button>
     <button class="tab" data-view="log"><span>記録</span><i></i></button>
     <button class="tab" data-view="money"><span>家計</span><i></i></button>
   </div>
 </nav>
+
+<dialog id="d-wlog" aria-labelledby="wl-t">
+  <div class="grab"></div>
+  <p class="sheet-title" id="wl-t">記録を編集</p>
+  <form class="frm" id="f-wlog" data-kind="main" autocomplete="off">
+    <input type="hidden" id="wl-id">
+    <div class="wr-kinds" role="group" aria-label="種類"><button type="button" class="chip" data-act="wr-kind" data-k="main" aria-pressed="true">応募作</button><button type="button" class="chip" data-act="wr-kind" data-k="B" aria-pressed="false">B</button><button type="button" class="chip" data-act="wr-kind" data-k="C" aria-pressed="false">C</button><button type="button" class="chip" data-act="wr-kind" data-k="D" aria-pressed="false">D</button><button type="button" class="chip" data-act="wr-kind" data-k="E" aria-pressed="false">E</button><button type="button" class="chip" data-act="wr-kind" data-k="A" aria-pressed="false">A 筆写</button></div>
+    <div class="two"><div class="frm"><label for="wl-chars">字数</label><input class="inp" type="text" inputmode="numeric" id="wl-chars" maxlength="9" required></div>
+      <div class="frm"><label for="wl-min">分（任意）</label><input class="inp" type="text" inputmode="numeric" id="wl-min" maxlength="4"></div></div>
+    <label for="wl-date">日付</label><input class="inp" type="date" id="wl-date" required>
+    <label for="wl-heading">見出し（任意）</label><input class="inp" type="text" id="wl-heading" maxlength="60">
+    <div class="frm wr-drill" hidden><label for="wl-topic">お題（任意）</label><input class="inp" type="text" id="wl-topic" maxlength="120">
+      <label for="wl-note">一行メモ（任意）</label><input class="inp" type="text" id="wl-note" maxlength="200"></div>
+    <div class="sheet-actions">
+      <button type="button" class="act danger" data-act="del-wlog" id="wl-del">削除</button>
+      <button type="submit" class="done-btn">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-wgoal" aria-labelledby="wg-t">
+  <div class="grab"></div>
+  <p class="sheet-title" id="wg-t">執筆の目標</p>
+  <form class="frm" id="f-wgoal" autocomplete="off">
+    <label for="wg-name">応募先</label><input class="inp" type="text" id="wg-name" maxlength="40" required>
+    <div class="two"><div class="frm"><label for="wg-deadline">応募締切</label><input class="inp" type="date" id="wg-deadline" required></div>
+      <div class="frm"><label for="wg-draftBy">初稿の締め</label><input class="inp" type="date" id="wg-draftBy" required></div></div>
+    <div class="two"><div class="frm"><label for="wg-target">目標の字数</label><input class="inp" type="text" inputmode="numeric" id="wg-target" maxlength="9" required></div>
+      <div class="frm"><label for="wg-min">毎日の下限（字）</label><input class="inp" type="text" inputmode="numeric" id="wg-min" maxlength="6" required></div></div>
+    <div class="two"><div class="frm"><label for="wg-base">記録を始めた時点の字数</label><input class="inp" type="text" inputmode="numeric" id="wg-base" maxlength="9" required></div>
+      <div class="frm"><label for="wg-baseDate">その日付</label><input class="inp" type="date" id="wg-baseDate" required></div></div>
+    <div class="two"><div class="frm"><label for="wg-checkDate">途中で確かめる日</label><input class="inp" type="date" id="wg-checkDate" required></div>
+      <div class="frm"><label for="wg-checkRatio">その日までの割合（%）</label><input class="inp" type="text" inputmode="numeric" id="wg-checkRatio" maxlength="3" required></div></div>
+    <label>届かないときの切り替え先（上から順に提案）</label>
+    <div id="wg-alts"></div>
+    <div class="sheet-actions"><button type="submit" class="done-btn">保存</button></div>
+  </form>
+</dialog>
 
 <dialog id="d-receipt" aria-labelledby="rc-t">
   <div class="grab"></div>
@@ -879,6 +964,9 @@ function sampleState(){
         {id:uid(),text:"紙類を1か所に積む",done:false}]}],
     sessions:[], parking:[] };
 }
+// 執筆の目標の初期値。upd=0 なので、他の端末で一度でも変えたものがあれば、そちらが残る
+function wgoalDefault(){ return {name:"新潮新人賞",deadline:"2027-03-31",draftBy:"2027-03-07",target:40000,base:15000,baseDate:"2026-12-14",min:200,checkDate:"2027-01-31",checkRatio:0.6,
+  alt:[{name:"文學界新人賞",deadline:"2027-09-30"},{name:"群像新人文学賞",deadline:"2027-10-31"}],upd:0}; }
 function migrate(s){
   s.settings={...DEFAULTS,...(s.settings||{})};
   ["tasks","sessions","parking","events","jobs","shiftTypes","shifts"].forEach(k=>{ if(!Array.isArray(s[k])) s[k]=[]; });
@@ -888,6 +976,11 @@ function migrate(s){
   s.detox={goal:180,nudge:true,bedOn:false,bed:"23:00",len:30,...(s.detox&&typeof s.detox==="object"?s.detox:{})};
   ["placed","urges"].forEach(k=>{ if(!Array.isArray(s.detox[k])) s.detox[k]=[]; });
   if(!s.detox.session||typeof s.detox.session!=="object"||!s.detox.session.endAt) s.detox.session=null;
+  s.wgoal={...wgoalDefault(),...(s.wgoal&&typeof s.wgoal==="object"&&!Array.isArray(s.wgoal)?s.wgoal:{})};
+  ["deadline","draftBy","baseDate","checkDate"].forEach(k=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s.wgoal[k]))) s.wgoal[k]=wgoalDefault()[k]; });
+  if(!Array.isArray(s.wgoal.alt)) s.wgoal.alt=[];
+  if(!Array.isArray(s.wlogs)) s.wlogs=[];
+  delete s.syncRev;   // 同期ファイルにだけ書く目印（syncPayload）
   return s;
 }
 let state;
@@ -899,7 +992,7 @@ const S=()=>state.settings;
 let timer=null;
 try{ timer=JSON.parse(localStorage.getItem(TKEY)); }catch(e){}
 if(!timer||!timer.phase) timer={phase:"focus",total:S().focus*60,left:S().focus*60,endAt:0,running:false,round:0,distractions:0};
-const VIEWS=["timer","tasks","cal","log","money"];
+const VIEWS=["timer","tasks","cal","write","log","money"];
 let view="timer"; try{ view=localStorage.getItem(VKEY)||"timer"; }catch(e){}
 if(!VIEWS.includes(view)) view="timer";
 const now0=new Date();
@@ -1016,6 +1109,7 @@ function setView(v,fromPop){
   scroller.dataset.screen=v;
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-current",t.dataset.view===v?"page":"false"));
   if(v!=="cal") cal.stamp=null;
+  if(v==="write") renderWrite();
   if(v==="log") renderLog();
   if(v==="money") renderMoney();
   if(v!=="cal") cal.ttScrolled=false;
@@ -1675,6 +1769,136 @@ function renderLog(){
       </ul></div>`;
 }
 
+/* ================= write（執筆記録） ================= */
+// 記録は state.wlogs、目標は state.wgoal。本文は持たず、字数だけを残す。
+// Grau も同じ形で書き足す（src:"grau"）。消すときは deleted:true にして残す（他の端末で戻らないように）
+const WR_KINDS={main:"応募作",B:"ドリルB",C:"ドリルC",D:"ドリルD",E:"ドリルE",A:"筆写"}, WR_DRILL=["B","C","D","E"];
+let wrMore=30;
+const wrNum=v=>{ const t=String(v==null?"":v).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[,，\s]/g,""); return /^\d+$/.test(t)?Number(t):NaN; };
+const wrN=n=>Math.round(n||0).toLocaleString("ja-JP");
+const wrDate=k=>/^\d{4}-\d{2}-\d{2}$/.test(String(k||""));
+const wrDiff=(a,b)=>Math.round((parseKey(b).date-parseKey(a).date)/DAY);
+const wrMD=k=>{ const p=parseKey(k); return p.m+"/"+p.d; };
+const wrStamp=old=>Math.max(Date.now(),(Number(old)||0)+1);   // 端末の時計がずれていても、直したほうが必ず新しくなる
+const wrLive=()=>state.wlogs.filter(w=>w&&w.id&&!w.deleted&&wrDate(w.date));
+const wrChars=w=>Math.max(0,Number(w.chars)||0);
+function wrStats(today){
+  const g=state.wgoal, logs=wrLive(), byDay={}, mainDay={};
+  logs.forEach(w=>{ byDay[w.date]=(byDay[w.date]||0)+wrChars(w); if(w.kind==="main"&&w.date>=g.baseDate) mainDay[w.date]=(mainDay[w.date]||0)+wrChars(w); });
+  const base=Number(g.base)||0, target=Number(g.target)||0, floor=Math.max(1,Number(g.min)||0);
+  const total=base+Object.values(mainDay).reduce((a,n)=>a+n,0), left=Math.max(0,target-total);
+  const days=wrDiff(today,g.draftBy)+1;   // 今日も1日に数える
+  let pace=left&&days>0?left/days:0, paceFor="draft";
+  const goalC=target*(Number(g.checkRatio)||0), cd=wrDiff(today,g.checkDate)+1;
+  if(cd>0&&goalC>total){ const p=(goalC-total)/cd; if(p>pace){ pace=p; paceFor="check"; } }
+  const span=Math.max(1,wrDiff(g.baseDate,g.draftBy)), plan=base+(target-base)*Math.min(1,Math.max(0,wrDiff(g.baseDate,today)/span));
+  // 今日がまだ下限に届いていなければ、昨日までの連続で数える
+  let k=today, run=0; if((byDay[k]||0)<floor) k=keyAdd(k,-1); while((byDay[k]||0)>=floor){ run++; k=keyAdd(k,-1); }
+  const mon=keyAdd(today,-((parseKey(today).date.getDay()+6)%7)), weeks=[];
+  for(let i=7;i>=0;i--){ const a=keyAdd(mon,-7*i); let n=0, d=0; for(let j=0;j<7;j++){ const c=byDay[keyAdd(a,j)]||0; n+=c; if(c>=floor) d++; } weeks.push({a,n,d}); }
+  return {g,logs,byDay,mainDay,base,target,floor,total,left,days,pace:Math.ceil(pace-1e-9),paceFor,goalC,plan:Math.round(plan),run,weeks,late:today>g.checkDate&&total<goalC};
+}
+function wrAlt(today){
+  const a=(state.wgoal.alt||[]).find(x=>x&&x.name&&wrDate(x.deadline)&&x.deadline>=today); if(!a) return "";
+  const p=parseKey(a.deadline), end=new Date(p.y,p.m,0).getDate()===p.d;
+  return `${a.name}（${end?p.m+"月末":p.m+"/"+p.d}）への切り替えを検討してください`;
+}
+function wrProgressSVG(t,today){
+  const g=t.g, W=340,H=150,L=4,R=8,T=20,B=20, end=today>g.draftBy?today:g.draftBy, span=Math.max(1,wrDiff(g.baseDate,end));
+  const hi=Math.max(t.target,t.total), lo=Math.min(t.base,t.target)*.9, x=k=>L+(W-L-R)*Math.min(1,Math.max(0,wrDiff(g.baseDate,k)/span)), y=v=>T+(H-T-B)*(1-(v-lo)/Math.max(1,hi-lo));
+  let cum=t.base, pts=[[x(g.baseDate),y(t.base)]];
+  const upto=today<g.baseDate?g.baseDate:today;
+  Object.keys(t.mainDay).filter(k=>k<=upto).sort().forEach(k=>{ pts.push([x(k),y(cum)]); cum+=t.mainDay[k]; pts.push([x(k),y(cum)]); });
+  pts.push([x(upto),y(cum)]);
+  const f=n=>n.toFixed(1), last=pts[pts.length-1], right=last[0]>W*.72, chk=g.checkDate>g.baseDate&&g.checkDate<end;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="応募作の累計 ${wrN(t.total)}字。今日の予定は ${wrN(t.plan)}字、目標は ${wrN(t.target)}字">
+    <line class="base" x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}"></line>
+    <line class="plan" x1="${f(x(g.baseDate))}" y1="${f(y(t.base))}" x2="${f(x(g.draftBy))}" y2="${f(y(t.target))}"></line>
+    ${chk?`<circle class="chk" cx="${f(x(g.checkDate))}" cy="${f(y(t.goalC))}" r="3.5"></circle><text x="${f(x(g.checkDate))}" y="${H-5}" text-anchor="middle">${wrMD(g.checkDate)}</text><text x="${f(x(g.checkDate)+8)}" y="${f(y(t.goalC)+12)}">${wrN(t.goalC)}</text>`:""}
+    <path class="real" d="M${pts.map(p=>f(p[0])+" "+f(p[1])).join("L")}"></path><circle class="dot" cx="${f(last[0])}" cy="${f(last[1])}" r="5"></circle>
+    <text class="val" x="${f(last[0]+(right?-9:9))}" y="${f(Math.max(10,last[1]-9))}" text-anchor="${right?"end":"start"}">${wrN(cum)}</text>
+    <text x="${L}" y="${H-5}">${wrMD(g.baseDate)}</text><text x="${W-R}" y="${H-5}" text-anchor="end">${wrMD(end)}</text>
+    ${cum<t.target*.97?`<text x="${W-R}" y="${f(y(t.target)-7)}" text-anchor="end">${wrN(t.target)}</text>`:""}</svg>`;
+}
+function wrWeeksSVG(t){
+  const W=340,H=130,L=4,R=4,T=18,B=20, max=Math.max(1,...t.weeks.map(w=>w.n)), slot=(W-L-R)/8, bw=22, y=v=>T+(H-T-B)*(1-v/max);
+  let g=`<line class="base" x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}"></line>`;
+  t.weeks.forEach((w,i)=>{ const cx=L+slot*i+slot/2, now=i===7;
+    if(w.n){ const top=Math.min(y(w.n),H-B-2), h=H-B-top, r=Math.min(4,h); g+=`<path class="b ${now?"today":""}" d="M${cx-bw/2} ${H-B}V${(top+r).toFixed(1)}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V${H-B}z"><title>${wrMD(w.a)}からの週：${wrN(w.n)}字・${w.d}日</title></path><text class="val" x="${cx}" y="${(top-5).toFixed(1)}" text-anchor="middle">${wrN(w.n)}</text>`; }
+    g+=`<text x="${cx}" y="${H-5}" text-anchor="middle">${now?"今週":wrMD(w.a)}</text>`; });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="直近8週の字数：${t.weeks.map(w=>wrMD(w.a)+"から"+w.n+"字").join("、")}">${g}</svg>`;
+}
+function renderWrite(){
+  const today=dayKey(Date.now()), t=wrStats(today), g=t.g, n=t.byDay[today]||0, ok=n>=t.floor, dl=wrDiff(today,g.deadline);
+  $("wr-sub").textContent=`${g.name} ${wrMD(g.deadline)}${dl>0?`まで ${dl}日`:dl===0?"（今日）":"（締切ずみ）"}`;
+  const alt=t.late?wrAlt(today):"";
+  $("wr-alert").innerHTML=t.late?`<p class="msg" style="margin:0 0 12px">${wrMD(g.checkDate)}時点で目標の${Math.round(g.checkRatio*100)}%に届いていません。${esc(alt)}</p>`:"";
+  const kinds={}; t.logs.forEach(w=>{ if(w.date===today) kinds[w.kind]=(kinds[w.kind]||0)+wrChars(w); });
+  $("wr-today").innerHTML=`<div class="wr-today"><div><p class="eyebrow" style="margin:0">今日</p><p class="big">${wrN(n)}<small>字</small></p></div>
+    <span class="wr-ok${ok?" on":""}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${ok?'<path d="M8 12.4l2.8 2.8L16 9.6"/>':""}</svg>${ok?`下限 ${wrN(t.floor)}字に到達`:`下限まで あと${wrN(t.floor-n)}字`}</span></div>
+    <p class="wr-kindsum">${Object.keys(kinds).sort((a,b)=>(a==="main"?-1:b==="main"?1:a.localeCompare(b))).map(k=>`<span>${esc(WR_KINDS[k]||k)} ${wrN(kinds[k])}字</span>`).join("")}</p>`;
+  const qd=$("wq-date"); if(!qd.value||qd.value===qd.dataset.auto){ qd.value=today; qd.dataset.auto=today; }   // 自分で選んだ日付は変えない
+  const diff=t.total-t.plan, w=t.weeks[7];
+  const paceNote=!t.left?"目標の字数に届きました。":t.days<=0?`初稿の締め（${wrMD(g.draftBy)}）を過ぎています。`:t.paceFor==="check"?`${wrMD(g.checkDate)}までに${Math.round(g.checkRatio*100)}%（${wrN(t.goalC)}字）へ届くためのペースです。`:`${wrMD(g.draftBy)}の初稿に間に合うペースです。日数は今日を含みます。`;
+  let h=`<div class="wr-sec"><div class="panel-head"><h3>進み具合</h3><button class="link" data-act="wr-goal">目標を変える</button></div>
+    <p class="big" id="wr-total">${wrN(t.total)}<span class="wr-of">/ ${wrN(t.target)}字</span></p>
+    <div class="meter"><i style="width:${Math.min(100,t.target?t.total/t.target*100:0).toFixed(1)}%"></i></div>
+    <div class="breakdown" style="margin-top:12px"><div>残り<b>${wrN(t.left)}字</b></div><div>初稿の締めまで<b>${t.days>0?t.days+"日":"—"}</b></div><div>必要ペース<b>${t.pace?wrN(t.pace)+"字/日":"—"}</b></div></div>
+    <p class="fine" style="margin-top:8px">${paceNote}</p>
+    <p class="kb-diff" id="wr-diff">予定との差 <b class="mono" style="font-weight:400;color:var(--ink)">${diff<0?"−":"＋"}${wrN(Math.abs(diff))}字</b>（今日の予定 ${wrN(t.plan)}字）</p>
+    <div class="wr-legend"><span><i></i>実績</span><span><i class="plan"></i>予定</span></div>${wrProgressSVG(t,today)}</div>
+  <div class="wr-sec"><div class="panel-head" style="margin-bottom:8px"><h3>今週</h3></div>
+    <div class="kpis" style="border:0;padding-bottom:8px"><div class="kpi"><b>${wrN(w.n)}<small>字</small></b><span>合計</span></div><div class="kpi"><b>${w.d}<small>/7日</small></b><span>書いた日</span></div><div class="kpi"><b>${t.run}<small>日</small></b><span>連続</span></div></div>
+    <p class="eyebrow" style="margin:8px 0 0">直近8週</p>${wrWeeksSVG(t)}</div>
+  <div class="wr-sec"><div class="panel-head"><h3>記録</h3></div>`;
+  const list=t.logs.slice().sort((a,b)=>b.date.localeCompare(a.date)||(Number(b.at)||0)-(Number(a.at)||0));
+  if(!list.length) h+=`<p class="empty">まだ記録がありません。</p>`;
+  let day="";
+  list.slice(0,wrMore).forEach(e=>{
+    if(e.date!==day){ day=e.date; const p=parseKey(day); h+=`<div class="kb-day"><span>${p.y!==parseKey(today).y?p.y+"年":""}${p.m}月${p.d}日（${WD[p.date.getDay()]}）</span><span>${wrN(t.byDay[day])}字</span></div>`; }
+    const sub=[e.topic,e.note].filter(Boolean).map(esc).join(" ・ ");
+    h+=`<button class="item" data-act="edit-wlog" data-id="${esc(e.id)}"><span class="t">${esc(WR_KINDS[e.kind]||e.kind)}</span><span class="m">${esc(e.heading)}${e.src==="grau"?' <span class="wr-src">Grau</span>':""}${sub?`<small>${sub}</small>`:""}</span><span class="r">${wrN(wrChars(e))}字${Number(e.min)?`<small>${wrN(Number(e.min))}分</small>`:""}</span></button>`;
+  });
+  if(list.length>wrMore) h+=`<button class="link" data-act="wr-more">もっと見る（あと${list.length-wrMore}件）</button>`;
+  $("write").innerHTML=h+`</div>`;
+}
+function wrSetKind(form,kind){
+  form.dataset.kind=kind; form.querySelectorAll('[data-act="wr-kind"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===kind)));
+  form.querySelector(".wr-drill").hidden=!WR_DRILL.includes(kind);
+}
+// 入力欄（wq-＝今日の欄、wl-＝編集シート）から記録を作る。おかしければ知らせて null
+function wrRead(form,pre){
+  const kind=form.dataset.kind, chars=wrNum($(pre+"chars").value), mt=$(pre+"min").value.trim(), min=mt?wrNum(mt):0, date=$(pre+"date").value, drill=WR_DRILL.includes(kind);
+  if(!(chars>0)){ toast("字数を数字で入れてください。"); $(pre+"chars").focus(); return null; }
+  if(isNaN(min)){ toast("分は数字で入れてください。"); return null; }
+  if(!wrDate(date)){ toast("日付を入れてください。"); return null; }
+  const o={date,chars,kind,heading:$(pre+"heading").value.trim(),topic:drill?$(pre+"topic").value.trim():"",note:drill?$(pre+"note").value.trim():""};
+  if(min) o.min=min; return o;
+}
+function openWlog(id){
+  const e=wrLive().find(x=>x.id===id); if(!e) return;
+  $("wl-id").value=e.id; $("wl-chars").value=wrChars(e)||""; $("wl-min").value=Number(e.min)||""; $("wl-date").value=e.date;
+  ["heading","topic","note"].forEach(k=>{ $("wl-"+k).value=e[k]||""; });
+  wrSetKind($("f-wlog"),WR_KINDS[e.kind]?e.kind:"main");
+  const d=$("wl-del"); d.classList.remove("armed"); d.textContent="削除"; openSheet("d-wlog");
+}
+function openWgoal(){
+  const g=state.wgoal;
+  ["name","deadline","draftBy","target","base","baseDate","min","checkDate"].forEach(k=>{ $("wg-"+k).value=g[k]; });
+  $("wg-checkRatio").value=Math.round(g.checkRatio*100);
+  $("wg-alts").innerHTML=g.alt.concat([{name:"",deadline:""}]).map(a=>`<div class="wr-alt"><input class="inp" type="text" maxlength="40" placeholder="賞の名前" aria-label="切り替え先の名前" value="${esc(a.name)}"><input class="inp" type="date" aria-label="切り替え先の締切" value="${esc(a.deadline)}"></div>`).join("");
+  openSheet("d-wgoal");
+}
+function saveWgoal(){
+  const n=k=>wrNum($("wg-"+k).value), v=k=>$("wg-"+k).value.trim(), ratio=n("checkRatio");
+  if(["target","base","min"].some(k=>isNaN(n(k)))||!(n("target")>0)||!(ratio>0&&ratio<=100)){ toast("字数と割合は、数字で入れてください。"); return; }
+  if(["deadline","draftBy","baseDate","checkDate"].some(k=>!wrDate(v(k)))){ toast("日付を入れてください。"); return; }
+  if(v("draftBy")<=v("baseDate")){ toast("初稿の締めは、記録を始めた日より後にしてください。"); return; }
+  const alt=[...$("wg-alts").children].map(r=>({name:r.children[0].value.trim(),deadline:r.children[1].value})).filter(a=>a.name&&wrDate(a.deadline));
+  Object.assign(state.wgoal,{name:v("name"),deadline:v("deadline"),draftBy:v("draftBy"),target:n("target"),base:n("base"),baseDate:v("baseDate"),min:n("min"),checkDate:v("checkDate"),checkRatio:ratio/100,alt,upd:wrStamp(state.wgoal.upd)});
+  save(); closeSheet("d-wgoal"); renderWrite(); toast("目標を更新しました。");
+}
+
 /* ================= money（家計簿） ================= */
 // レシート写真は claude.ai の家計簿で撮りため、読み取った結果を「ConTodo用に書き出す」→ ここで「取り込む」。
 // 手入力はここで完結する。データは state.money に入り、バックアップにも含まれる
@@ -2276,10 +2500,12 @@ const NUMS=[["focus","集中","分",5,60,5],["short","小休憩","分",1,15,1],[
 /* ================= 他の端末と同期（Googleドライブのファイル） =================
    ドライブ上の1つのファイル（ConTodo-sync.json）に、データをまるごと書く／読む。
    アプリ版（Android）はドライブの「ファイルの保存先」を使い、PC は「Google ドライブ」フォルダのファイルを直接使う。
-   Googleのパスワードやトークンは扱わない。新しいほうを残し、両方で変えたときは、予定やレシートなどを合わせる。 */
+   Googleのパスワードやトークンは扱わない。新しいほうを残し、両方で変えたときは、予定やレシートなどを合わせる。
+   執筆記録（wlogs・wgoal）だけは、別アプリ「Grau」も同じファイルに書き足す。そのため rev の新旧に関係なく、
+   いつも id ごと・upd の新しいほうで合わせる（削除は deleted:true で伝わる）。 */
 const SYNC_KEY="contodo.sync", DEVICE_SETTINGS=["notify","wake","vibrate","sound"];
 let syncMeta={}; try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){}
-const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,at:syncMeta.at})); }catch(e){} };
+const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,base:syncMeta.base,at:syncMeta.at})); }catch(e){} };
 const syncNative=()=>{ const n=native(); return n&&n.syncPick&&n.syncRead&&n.syncWrite?n:null; };
 const fsaOK=()=>!native()&&typeof window.showSaveFilePicker==="function"&&typeof window.showOpenFilePicker==="function";
 let syncStatus="", syncNeedPerm=false, syncBusy=false, syncT=0, syncId=0; const syncWait={};
@@ -2302,7 +2528,15 @@ async function syncWrite(text){
   const w=await h.createWritable(); await w.write(text); await w.close();
 }
 // 端末ごとの設定（通知・画面オン・振動・音）と、いま進行中の「置く」は、同期しない
-function syncPayload(){ const o=JSON.parse(JSON.stringify(state)); if(o.detox) o.detox.session=null; DEVICE_SETTINGS.forEach(k=>{ delete o.settings[k]; }); return o; }
+function syncPayload(){ const o=JSON.parse(JSON.stringify(state)); if(o.detox) o.detox.session=null; DEVICE_SETTINGS.forEach(k=>{ delete o.settings[k]; });
+  o.syncRev=o.rev; return o; }   // syncRev＝ConTodoが最後に書いた版。Grauは rev だけを上げるので、古い版に書き足されたことが分かる
+const wrUpd=x=>Number(x&&x.upd)||0;
+const wrWins=(a,b)=>wrUpd(a)>wrUpd(b)||(wrUpd(a)===wrUpd(b)&&!!(a&&a.deleted)&&!(b&&b.deleted));
+const wrList=a=>(Array.isArray(a)?a:[]).filter(w=>w&&w.id);
+function mergeWlogs(x,y){ const m=new Map(); wrList(x).concat(wrList(y)).forEach(w=>{ const c=m.get(w.id); if(!c||wrWins(w,c)) m.set(w.id,w); }); return [...m.values()]; }
+const mergeWgoal=(x,y)=>!x?y:(y&&wrUpd(y)>wrUpd(x)?y:x);
+// a に、b にはまだない（または b より新しい）執筆記録・目標があるか
+function wrNewer(a,b){ const m=new Map(wrList(b.wlogs).map(w=>[w.id,w])); return wrList(a.wlogs).some(w=>!m.has(w.id)||wrWins(w,m.get(w.id)))||wrUpd(a.wgoal)>wrUpd(b.wgoal); }
 function applyRemote(d){
   const dev={}; DEVICE_SETTINGS.forEach(k=>{ dev[k]=S()[k]; }); const sess=state.detox&&state.detox.session;
   try{ localStorage.setItem("contodo.syncBackup",JSON.stringify(state)); }catch(e){}   // 取り込む前の自分のデータを、念のため残す
@@ -2317,6 +2551,7 @@ function mergeStates(a,b){
   const union=(x,y)=>{ if(!Array.isArray(x)||!Array.isArray(y)) return; const ids=new Set(x.map(v=>v&&v.id)); y.forEach(v=>{ if(v&&!ids.has(v.id)){ x.push(v); ids.add(v.id); } }); };
   ["tasks","sessions","parking","events","jobs","shiftTypes","shifts"].forEach(k=>union(out[k],od[k]));
   if(out.money&&od.money){ union(out.money.receipts,od.money.receipts); union(out.money.fixed,od.money.fixed); }
+  out.wlogs=mergeWlogs(nw.wlogs,od.wlogs); const wg=mergeWgoal(nw.wgoal,od.wgoal); if(wg) out.wgoal=wg;
   out.tasks=(out.tasks||[]).filter(t=>!t.sample||!(od.tasks||[]).concat(nw.tasks||[]).some(x=>!x.sample));
   out.rev=Date.now(); return out;
 }
@@ -2333,10 +2568,25 @@ async function syncRun(manual){
     else if(ll===0||(ll<=last&&lr>last)) act="pull";        // この端末は変えていない → 向こうを取り込む
     else if(lr<=last&&ll>last) act="push";                  // 向こうは変わっていない → こちらを書く
     else act="merge";
-    if(act==="pull"){ applyRemote(remote); if(manual) toast("他の端末の変更を取り込みました。"); }
-    else if(act==="merge"){ applyRemote(mergeStates(syncPayload(),remote)); await syncWrite(JSON.stringify(syncPayload())); if(manual) toast("両方の変更を合わせました。"); }
-    else if(act==="push"){ await syncWrite(JSON.stringify(syncPayload())); }
-    syncMeta.lastRev=Number(state.rev)||0; syncMeta.at=Date.now(); saveSyncMeta(); syncNeedPerm=false;
+    // 古い版に書き足されたファイル：取り込むとこちらの変更が消えるので、こちらを土台に合わせる
+    const seen=remote?Number(remote.syncRev)||lr:0;
+    if(act==="pull"&&seen<(Number(syncMeta.base)||0)){ act="merge"; remote.rev=0; }
+    // 執筆記録は rev の判定と別に、片方にしかない分を必ず残す
+    let back=false;
+    if(remote&&act!=="merge"){
+      const mine=wrNewer(state,remote), theirs=wrNewer(remote,state);
+      if(act==="pull"&&mine){ remote.wlogs=mergeWlogs(state.wlogs,remote.wlogs); remote.wgoal=mergeWgoal(state.wgoal,remote.wgoal); remote.rev=Math.max(Date.now(),lr+1); back=true; }
+      else if(act!=="pull"&&theirs){
+        state.wlogs=mergeWlogs(state.wlogs,remote.wlogs); state.wgoal=mergeWgoal(state.wgoal,remote.wgoal); state.rev=Math.max(Date.now(),ll+1,lr+1);
+        migrate(state); try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){}
+        if(view==="write") renderWrite(); act="push";
+      } else if(act==="none"&&mine) act="push";
+    }
+    let rev=0; const put=async()=>{ const o=syncPayload(); rev=Number(o.rev)||0; await syncWrite(JSON.stringify(o)); };   // 書いている間に変えた分は、次の同期に回す
+    if(act==="pull"){ applyRemote(remote); if(back) await put(); if(manual) toast("他の端末の変更を取り込みました。"); }
+    else if(act==="merge"){ applyRemote(mergeStates(syncPayload(),remote)); await put(); if(manual) toast("両方の変更を合わせました。"); }
+    else if(act==="push") await put();
+    syncMeta.lastRev=rev||Number(state.rev)||0; syncMeta.base=rev||seen; syncMeta.at=Date.now(); saveSyncMeta(); syncNeedPerm=false;
     syncStatus=""; if(manual&&act!=="pull"&&act!=="merge") toast("同期しました。");
   }catch(e){
     if(e&&e.perm){ syncNeedPerm=true; syncStatus="同期を続けるには、「同期を再開」を押してください"; }
@@ -2416,7 +2666,7 @@ function applyTheme(){
 }
 if(darkMQ&&darkMQ.addEventListener) darkMQ.addEventListener("change",applyTheme);
 function applyIdleDuration(){ if(!started()){ const m=phaseMin(timer.phase); timer.total=timer.left=m*60; saveTimer(); renderTimerView(); } }
-function renderAll(){ renderTimerView(); renderTasks(); if(view==="log") renderLog(); if(view==="cal") renderCal(); if(view==="money") renderMoney(); }
+function renderAll(){ renderTimerView(); renderTasks(); if(view==="write") renderWrite(); if(view==="log") renderLog(); if(view==="cal") renderCal(); if(view==="money") renderMoney(); }
 
 async function exportData(){
   const name=`contodo-backup-${dayKey(Date.now())}.json`;
@@ -2518,6 +2768,11 @@ document.addEventListener("click",e=>{
     case "dx-why": dxWhy=dxWhy===b.dataset.v?"":b.dataset.v; renderLog(); break;
     case "dx-held": dxUrge("held"); break;
     case "dx-gave": dxUrge("gave"); break;
+    case "wr-kind": wrSetKind(b.closest("form"),b.dataset.k); break;
+    case "wr-goal": openWgoal(); break;
+    case "wr-more": wrMore+=60; renderWrite(); break;
+    case "edit-wlog": openWlog(id); break;
+    case "del-wlog": if(armBtn(b)){ const w=state.wlogs.find(x=>x.id===$("wl-id").value); if(w){ w.deleted=true; w.upd=wrStamp(w.upd); save(); } closeSheet("d-wlog"); renderWrite(); toast("記録を削除しました。"); } break;
     case "log-mode": logMode=b.dataset.v==="detox"?"detox":"focus"; try{ localStorage.setItem("contodo.logmode",logMode); }catch(e){} renderLog(); if(logMode==="detox") dxRefresh(true); break;
     case "dx-grant": { const n=native(); if(n&&n.usageOpenSettings){ try{ n.usageOpenSettings(); }catch(e){} toast("設定で ConTodo を選んで、許可をオンにしてください。"); } break; }
     case "dx-goal": { const d=state.detox; d.goal=Math.max(0,Math.min(600,(d.goal||0)+30*Number(b.dataset.d))); $("dx-goal-o").textContent=d.goal?dxDur(d.goal):"オフ"; save(); dxPushConfig(); if(view==="log") renderLog(); break; }
@@ -2694,6 +2949,16 @@ document.addEventListener("submit",e=>{
     if(!t||!v) return;
     t.steps.push({id:uid(),text:v,done:false}); save(); renderAll();
     const again=$("as-"+tid); if(again) again.focus();
+  } else if(f.id==="f-wquick"){
+    const o=wrRead(f,"wq-"); if(!o) return;
+    const now=Date.now(); state.wlogs.push({id:"w"+uid(),...o,src:"contodo",at:now,upd:now,deleted:false}); save();
+    ["chars","min","heading","topic","note","date"].forEach(k=>{ $("wq-"+k).value=""; }); $("wq-chars").blur(); buzz(VIB.tap);
+    renderWrite(); toast(`${wrN(o.chars)}字を記録しました。`);
+  } else if(f.id==="f-wlog"){
+    const o=wrRead(f,"wl-"), w=state.wlogs.find(x=>x.id===$("wl-id").value); if(!o||!w) return;
+    if(!o.min) delete w.min; Object.assign(w,o,{upd:wrStamp(w.upd)});
+    save(); closeSheet("d-wlog"); renderWrite(); toast("記録を更新しました。");
+  } else if(f.id==="f-wgoal"){ saveWgoal();
   } else if(f.id==="f-event"){
     const title=$("ev-title").value.trim(), date=$("ev-date").value; if(!title||!date) return;
     const data={title,date,start:$("ev-start").value,end:$("ev-end").value,note:$("ev-note").value.trim(),color:$("ev-colors").dataset.color||""};
