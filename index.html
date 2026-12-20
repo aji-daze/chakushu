@@ -1020,6 +1020,12 @@ function widgetSnapshot(){
   state.shifts.forEach(s=>{ if(s.date<lo||s.date>hi) return; const j=jobById(s.jobId), d=slot(s.date), c=j?j.color:JOB_COLORS[0]; d.s.push(c); d.l.push([fmtT(s.start)+"–"+fmtT(s.end),j?j.name:"シフト",c,toMin(s.start)]); });
   state.events.forEach(e=>{ if(e.date<lo||e.date>hi) return; const d=slot(e.date); d.e++; d.l.push([e.start?fmtT(e.start):"終日",e.title,"",e.start?toMin(e.start):-1,e.color||""]); });
   Object.values(days).forEach(d=>{ d.l.sort((a,b)=>a[3]-b[3]); d.l=d.l.map(x=>x[4]?[x[0],x[1],x[2],x[4]]:x.slice(0,3)); });
+  // 「今日の時間割」ウィジェット用：[始まり, 終わり, 題名, 色, 添え書き]（分。終日は始まりが -1）。時間割の画面（renderTT）と同じ決まり
+  const sh=t=>fmtT(t).replace(":00","");
+  state.shifts.forEach(x=>{ const d=days[x.date]; if(!d||!x.start||!x.end) return; const j=jobById(x.jobId), t=typeById(x.typeId), a=toMin(x.start); let b=toMin(x.end); if(b<=a) b=1440;
+    (d.t=d.t||[]).push([a,b,j?j.name:"シフト",j?j.color:JOB_COLORS[0],(t?t.name+" ":"")+sh(x.start)+"–"+sh(x.end)]); });
+  state.events.forEach(x=>{ const d=days[x.date]; if(!d) return; d.t=d.t||[]; if(!x.start){ d.t.push([-1,-1,x.title,x.color||"",""]); return; }
+    const a=toMin(x.start); let b=x.end?toMin(x.end):a+60; if(b<=a) b=Math.min(1440,a+60); d.t.push([a,b,x.title,x.color||"",x.end?sh(x.start)+"–"+sh(x.end):fmtT(x.start)]); });
   const hol={}, yy=new Date().getFullYear();
   [yy-1,yy,yy+1].forEach(y=>Object.assign(hol,jpHolidays(y)));
   return {v:1,ts:Date.now(),todayKey:todayK,theme,hol,
@@ -3004,6 +3010,7 @@ function conAction(a){
   else if(a==="quick5") quick5();
   else if(a==="park"){ setTimeout(()=>{ openSheet("d-park"); $("park-input").focus(); },150); }
   else if(a==="cal"||a==="today"){ const n=new Date(); cal.y=n.getFullYear(); cal.m=n.getMonth()+1; cal.sel=dayKey(Date.now()); cal.mode="plan"; saveCal(); setView("cal"); }
+  else if(a==="day"){ const k=dayKey(Date.now()), p=parseKey(k); cal.y=p.y; cal.m=p.m; cal.sel=k; cal.ttStart=k; cal.ttScrolled=false; cal.mode="plan"; cal.stamp=null; if(cal.layout==="month") cal.layout="3day"; saveCal(); setView("cal"); }
   else if(a==="timer") setView("timer");
   else if(a==="tasks") setView("tasks");
   else if(a==="money"){ money.ym=thisYM(); setView("money"); }
