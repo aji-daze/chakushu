@@ -923,6 +923,8 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
   <div class="set"><div class="set-l"><span>振動のテスト</span><small id="vib-test-note">この端末で振動するか確かめる</small></div><button class="act" data-act="test-vibrate">試す</button></div>
   <div class="set"><div class="set-l"><label for="s-sound">音</label><small>小さなチャイムを鳴らす</small></div><input type="checkbox" class="switch" id="s-sound"></div>
   <div class="set"><div class="set-l"><label for="s-notify">アプリを離れている時は通知</label><small id="notify-note">ほかのアプリを見ている間に区切りが来たら、通知で知らせる</small></div><input type="checkbox" class="switch" id="s-notify"></div>
+  <div class="set"><div class="set-l"><label for="s-evStart">予定の始まりを通知</label><small id="remind-note">この端末だけの設定です。予定・シフトの開始時刻に通知します</small></div><input type="checkbox" class="switch" id="s-evStart"></div>
+  <div class="set"><div class="set-l"><label for="s-evEnd">予定の終わりを通知</label><small>終了時刻に通知します（終わりの時刻がある予定・シフトだけ）</small></div><input type="checkbox" class="switch" id="s-evEnd"></div>
   <div class="set"><div class="set-l"><label for="s-wake">画面をつけたままにする</label><small id="wake-note">タイマー中は画面を消さない（対応端末のみ）</small></div><input type="checkbox" class="switch" id="s-wake"></div>
   <p class="group-label">シフトと給与</p>
   <div class="set"><div class="set-l"><span>勤務先とシフトパターン</span><small>時給・締め日・給料日・深夜手当</small></div><button class="act" data-act="open-jobs">編集</button></div>
@@ -960,7 +962,7 @@ const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
 const hm=min=>{const h=Math.floor(min/60), m=min%60; return h+"時間"+(m?m+"分":"");};
 const DAY=86400000;
 const WD="日月火水木金土";
-const DEFAULTS={focus:25,short:5,long:15,every:4,autoBreak:true,autoFocus:false,vibrate:true,sound:true,wake:false,notify:false,theme:"auto",incomeLine:0};
+const DEFAULTS={focus:25,short:5,long:15,every:4,autoBreak:true,autoFocus:false,vibrate:true,sound:true,wake:false,notify:false,evStart:false,evEnd:false,theme:"auto",incomeLine:0};
 const PHASE_LABEL={focus:"集中",short:"小休憩",long:"長い休憩",quick:"5分だけ"};
 const VIB={start:[18], focusEnd:[260,120,260,120,520], breakEnd:[140,90,140], tap:[10]};
 const JOB_COLORS=["#4A6A90","#5E8F76","#B07D48","#8A6495"];
@@ -1054,6 +1056,7 @@ const native=()=>window.ConTodoNative||null;
 let deskOn=false, deskScr={keep:true,hide:false}, deskSyncT=0;   // DESK を重ねて開いているか（下の「DESK」の節）
 let widgetT=0;
 function pushWidget(){
+  remindSoon();
   const n=native(); if(!n||!n.update) return;
   clearTimeout(widgetT);
   widgetT=setTimeout(()=>{ try{ n.update(JSON.stringify(widgetSnapshot())); }catch(e){} },250);
@@ -1135,6 +1138,44 @@ function chime(kind){
       g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.16,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.9);
       o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t+1); });
   }catch(e){}
+}
+
+/* ---------- 予定・シフトの始まりと終わりの通知 ----------
+   通知するかは端末ごとに選ぶ（evStart・evEnd は同期しない）。
+   アプリ版は端末のアラームで予約するので、アプリを閉じていても届く。
+   ブラウザ版は予約の仕組みがないため、ConTodo を開いている間だけ届く。 */
+const REMIND_DAYS=14, REMIND_MAX=60;
+var remindT=0, remindTimers=[];   // var: 起動の途中で pushWidget から呼ばれても止まらないように
+function remindSoon(){ clearTimeout(remindT); remindT=setTimeout(remindPush,400); }
+function remindItems(){
+  const onS=!!S().evStart, onE=!!S().evEnd; if(!onS&&!onE) return [];
+  const now=Date.now(), until=now+REMIND_DAYS*DAY, out=[];
+  const at=(k,t)=>{ const p=parseKey(k); return p.date.getTime()+toMin(t)*60000; };
+  const add=(id,title,k,st,en)=>{
+    const a=at(k,st); let b=en?at(k,en):0; if(en&&b<=a) b+=DAY;   // 日をまたぐシフト
+    const span=fmtT(st)+(en?"–"+fmtT(en):"");
+    if(onS&&a>now&&a<until) out.push({id:id+":s",at:a,title:title+" が始まります",body:span});
+    if(onE&&b>now&&b<until) out.push({id:id+":e",at:b,title:title+" の終わりの時刻です",body:span});
+  };
+  state.events.forEach(e=>{ if(e.start&&e.date) add("e"+e.id,e.title||"予定",e.date,e.start,e.end); });
+  state.shifts.forEach(x=>{ if(!x.start||!x.date) return; const j=jobById(x.jobId); add("s"+x.id,(j?j.name:"シフト"),x.date,x.start,x.end); });
+  return out.sort((a,b)=>a.at-b.at).slice(0,REMIND_MAX);
+}
+function remindPush(){
+  const items=remindItems(), n=native();
+  if(n&&n.remindConfig){ try{ n.remindConfig(JSON.stringify({v:1,items})); }catch(e){} return; }
+  remindTimers.forEach(clearTimeout); remindTimers=[];
+  const soon=Date.now()+DAY;
+  items.filter(x=>x.at<soon).forEach(x=>{ remindTimers.push(setTimeout(()=>{
+    if(visible()) toast(x.title+"（"+x.body+"）");
+    if(!("Notification" in window)||Notification.permission!=="granted"||!navigator.serviceWorker) return;
+    navigator.serviceWorker.ready.then(r=>r.showNotification(x.title,{body:x.body,tag:"contodo-ev-"+x.id,icon:"icon-192.png",badge:"icon-192.png",vibrate:S().vibrate?VIB.tap:undefined})).catch(()=>{});
+  },x.at-Date.now())); });
+}
+function remindNote(){
+  const el=$("remind-note"); if(!el) return;
+  el.textContent=native()?"この端末だけの設定です。アプリを閉じていても、予定・シフトの時刻に届きます"
+    :"この端末だけの設定です。ブラウザ版は ConTodo を開いている間だけ届きます（閉じていても届けたいときはアプリ版で）";
 }
 
 /* ---------- 通知（アプリを離れている時） ---------- */
@@ -2645,7 +2686,7 @@ const NUMS=[["focus","集中","分",5,60,5],["short","小休憩","分",1,15,1],[
    Googleのパスワードやトークンは扱わない。新しいほうを残し、両方で変えたときは、予定やレシートなどを合わせる。
    執筆記録（wlogs・wgoal）だけは、別アプリ「Grau」も同じファイルに書き足す。そのため rev の新旧に関係なく、
    いつも id ごと・upd の新しいほうで合わせる（削除は deleted:true で伝わる）。 */
-const SYNC_KEY="contodo.sync", DEVICE_SETTINGS=["notify","wake","vibrate","sound"];
+const SYNC_KEY="contodo.sync", DEVICE_SETTINGS=["notify","wake","vibrate","sound","evStart","evEnd"];
 let syncMeta={}; try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){}
 const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,base:syncMeta.base,at:syncMeta.at})); }catch(e){} };
 const syncNative=()=>{ const n=native(); return n&&n.syncPick&&n.syncRead&&n.syncWrite?n:null; };
@@ -2693,6 +2734,9 @@ function mergeStates(a,b){
   const union=(x,y)=>{ if(!Array.isArray(x)||!Array.isArray(y)) return; const ids=new Set(x.map(v=>v&&v.id)); y.forEach(v=>{ if(v&&!ids.has(v.id)){ x.push(v); ids.add(v.id); } }); };
   ["tasks","sessions","parking","events","jobs","shiftTypes","shifts"].forEach(k=>union(out[k],od[k]));
   if(out.money&&od.money){ union(out.money.receipts,od.money.receipts); union(out.money.fixed,od.money.fixed); }
+  const da=nw.desk||null, db=od.desk||null;
+  if(da||db){ const [x,y]=(Number(da&&da.upd)||0)>=(Number(db&&db.upd)||0)?[da,db]:[db,da]; out.desk=JSON.parse(JSON.stringify(x||{}));
+    if(y){ ["blocks","links"].forEach(k=>{ if(!Array.isArray(out.desk[k])) out.desk[k]=[]; union(out.desk[k],y[k]); }); } }
   out.wlogs=mergeWlogs(nw.wlogs,od.wlogs); const wg=mergeWgoal(nw.wgoal,od.wgoal); if(wg) out.wgoal=wg;
   out.tasks=(out.tasks||[]).filter(t=>!t.sample||!(od.tasks||[]).concat(nw.tasks||[]).some(x=>!x.sample));
   out.rev=Date.now(); return out;
@@ -2778,7 +2822,8 @@ function renderSettings(){
   $("set-nums").innerHTML=NUMS.map(([k,l,u])=>`<div class="set"><div class="set-l"><span>${l}</span></div>
     <div class="stepper"><button data-act="num" data-k="${k}" data-d="-1" aria-label="${l}を減らす">−</button><output class="mono" id="o-${k}">${S()[k]}${u}</output><button data-act="num" data-k="${k}" data-d="1" aria-label="${l}を増やす">＋</button></div></div>`).join("");
   if(S().notify&&"Notification" in window&&Notification.permission!=="granted") S().notify=false;
-  ["autoBreak","autoFocus","vibrate","sound","notify","wake"].forEach(k=>{ $("s-"+k).checked=!!S()[k]; });
+  ["autoBreak","autoFocus","vibrate","sound","notify","wake","evStart","evEnd"].forEach(k=>{ $("s-"+k).checked=!!S()[k]; });
+  remindNote();
   document.querySelectorAll('[data-act="theme"]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===S().theme)));
   if(!native()&&!("vibrate" in navigator)) $("vib-note").textContent="この端末は振動に対応していません（iPhoneは非対応）";
   if(native()){ $("s-notify").checked=true; $("s-notify").disabled=true; $("notify-note").textContent="アプリ版：画面を消していても、区切りで通知します"; }
@@ -3069,6 +3114,12 @@ document.addEventListener("change",e=>{
     if(k==="vibrate"&&el.checked) buzz(VIB.tap);
     if(k==="sound"&&el.checked){ ensureAudio(); chime("breakEnd"); }
     if(k==="wake") syncWake();
+    if(k==="evStart"||k==="evEnd"){
+      remindSoon();
+      if(el.checked&&!native()&&"Notification" in window&&Notification.permission!=="granted"){
+        Notification.requestPermission().then(p=>{ if(p!=="granted") $("remind-note").textContent="通知が許可されていません。ブラウザの設定で、このサイトの通知を許可してください。"; }).catch(()=>{});
+      }
+    }
     if(k==="notify"&&el.checked){
       const note=$("notify-note");
       Notification.requestPermission().then(p=>{
@@ -3149,6 +3200,7 @@ const params=new URLSearchParams(location.search);
 const startView=params.get("view")||view;
 setView("timer",true);
 renderAll();
+remindSoon();
 if(startView!=="timer"&&VIEWS.includes(startView)) setView(startView);
 // ホーム画面アイコンの長押しメニュー・ウィジェットからの操作
 function conAction(a){
