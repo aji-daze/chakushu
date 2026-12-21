@@ -507,6 +507,14 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
 .two{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
 .three{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr); gap:12px}
 .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px}
+.est-row{display:flex; gap:6px; overflow-x:auto; padding-block:8px 2px; scrollbar-width:none; align-items:center}
+.est-row::-webkit-scrollbar{display:none}
+.est-row .lbl{font-size:11px; color:var(--ink-3); flex:none; letter-spacing:.06em; margin-right:2px}
+.est-row .chip{min-height:34px}
+.est-row .chip small{color:var(--ink-3); font-size:11px}
+.ev-tasks .chip{max-width:16em}
+.ev-tasks .chip span{overflow:hidden; text-overflow:ellipsis}
+.row-body .est-row{padding-block:4px 6px}
 .preview{margin-top:14px; padding:12px 14px; border-radius:10px; background:var(--accent-soft); font-size:13px}
 .preview b{font-family:var(--f-mono); font-weight:400; font-size:20px; display:block}
 .sheet-actions{display:flex; gap:8px; margin-top:18px}
@@ -585,9 +593,10 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
   <section id="v-tasks" hidden aria-label="タスク">
     <div class="view-head"><h2>タスク</h2><p>2〜5分でできる一歩に割る</p></div>
     <form class="field" id="task-form">
-      <input type="text" id="task-input" placeholder="やることを1つ書く" autocomplete="off" enterkeyhint="done">
+      <input type="text" id="task-input" placeholder="やること（例：資料づくり 30分）" autocomplete="off" enterkeyhint="done">
       <button type="submit">追加</button>
     </form>
+    <div class="est-row" id="task-est" role="group" aria-label="目安時間（任意）"></div>
     <ul class="list" id="tasks"></ul>
     <div class="section-gap">
       <div class="view-head" style="padding-top:0"><h2 style="font-size:18px">脇道メモ</h2><p id="park-count"></p></div>
@@ -716,6 +725,7 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
   <p class="sheet-title" id="ev-t">予定</p>
   <form class="frm" id="f-event">
     <input type="hidden" id="ev-id">
+    <div class="est-row ev-tasks" id="ev-tasks" role="group" aria-label="タスクから選ぶ" hidden></div>
     <label for="ev-title">タイトル</label>
     <input class="inp" type="text" id="ev-title" placeholder="例：歯医者、ゼミ発表" autocomplete="off" required>
     <label for="ev-date">日付</label>
@@ -724,6 +734,7 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
       <div class="frm"><label for="ev-start">開始（任意）</label><input class="inp" type="time" id="ev-start"></div>
       <div class="frm"><label for="ev-end">終了（任意）</label><input class="inp" type="time" id="ev-end"></div>
     </div>
+    <div class="est-row" id="ev-durs" role="group" aria-label="長さ"></div>
     <label for="ev-note">メモ（任意）</label>
     <input class="inp" type="text" id="ev-note" autocomplete="off">
     <label>色</label>
@@ -1337,6 +1348,7 @@ document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); syn
 const openRows=new Set(); let armed=null, rowsInit=false;
 function arm(key,rerender){ if(armed!==key){ armed=key; rerender(); clearTimeout(arm.t); arm.t=setTimeout(()=>{ armed=null; rerender(); },3000); return false; } armed=null; return true; }
 function renderTasks(){
+  renderTaskEst();
   const ct=curTask(), el=$("tasks");
   const sorted=[...state.tasks.filter(t=>!t.done),...state.tasks.filter(t=>t.done)];
   if(ct&&!rowsInit){ rowsInit=true; openRows.add(ct.id); }
@@ -1346,7 +1358,7 @@ function renderTasks(){
     return `<li class="row ${open?"open":""} ${t.done?"is-done":""}">
       <button class="row-head" data-act="row" data-id="${t.id}" aria-expanded="${open}">
         <span class="row-title">${esc(t.title)}${isNow?'<span class="tag">いま</span>':""}${t.sample?'<span class="tag ex">例</span>':""}</span>
-        <span class="row-meta">${done}/${tot}</span>
+        <span class="row-meta">${t.est?estLabel(t.est)+" · ":""}${done}/${tot}</span>
         <svg class="chev" viewBox="0 0 10 10"><path d="M3 1.5 7 5 3 8.5"/></svg>
       </button>
       ${open?`<div class="row-body">
@@ -1354,6 +1366,7 @@ function renderTasks(){
           <input type="checkbox" class="check" id="s-${s.id}" data-act="step-toggle" data-tid="${t.id}" data-sid="${s.id}" ${s.done?"checked":""}>
           <label for="s-${s.id}">${esc(s.text)}</label>
           <button class="x" data-act="step-del" data-tid="${t.id}" data-sid="${s.id}" aria-label="この一歩を消す">×</button></li>`).join("")}</ul>
+        ${t.done?"":`<div class="est-row" role="group" aria-label="目安時間"><span class="lbl">目安</span>${estChips(t.est,"task-est",t.id)}</div>`}
         <form class="field add-step" data-tid="${t.id}">
           <input type="text" id="as-${t.id}" placeholder="一歩を足す（2〜5分でできること）" autocomplete="off" enterkeyhint="done">
           <button type="submit">追加</button>
@@ -1621,6 +1634,31 @@ $("cal-grid").addEventListener("touchend",e=>{
   if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){ swipedAt=Date.now(); shiftMonth(dx<0?1:-1); }
 },{passive:true});
 
+/* ---- 目安時間（タスク）と予定の長さ ---- */
+const EST_MINS=[15,30,45,60,90,120,180];
+const estLabel=m=>m<60?m+"分":(m%60?(m/60).toFixed(1).replace(/\.0$/,"")+"時間":(m/60)+"時間");
+const estChips=(cur,act,id)=>EST_MINS.map(m=>`<button type="button" class="chip" data-act="${act}" data-m="${m}"${id?` data-id="${id}"`:""} aria-pressed="${cur===m}">${estLabel(m)}</button>`).join("");
+// 「資料づくり 30分」「〜 1時間半」「〜 1.5h」「〜 90m」の末尾を目安として読む
+function parseEst(text){
+  const z=String(text).replace(/[０-９．]/g,c=>c==="．"?".":String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+  const m=z.match(/^(.*?)[\s　、,（(]*(?:(\d+(?:\.\d+)?)\s*(?:時間|h|H)\s*(半)?\s*(?:(\d+)\s*(?:分|m|min))?|(\d+)\s*(?:分|m|min))[)）]?\s*$/);
+  if(!m||!m[1].trim()) return {title:String(text).trim(),est:0};
+  const min=m[5]?Number(m[5]):Math.round(Number(m[2])*60+(m[3]?30:0)+(m[4]?Number(m[4]):0));
+  return min>0&&min<=720?{title:String(text).slice(0,m[1].length).trim(),est:min}:{title:String(text).trim(),est:0};
+}
+let taskEst=0;
+function renderTaskEst(){ $("task-est").innerHTML=`<span class="lbl">目安</span>${estChips(taskEst,"new-est")}`; }
+// 予定の長さ：evDur（分）があれば、開始を入れた・動かしたときに終了を合わせる。終了を手で直したら、その長さを覚える
+let evDur=0;
+const addMin=(t,m)=>hhmm(Math.min(toMin(t)+m,1439));
+function evApplyDur(){ const st=$("ev-start").value; if(evDur&&st) $("ev-end").value=addMin(st,evDur); evMarkDur(); }
+function evMarkDur(){ document.querySelectorAll("#ev-durs .chip").forEach(c=>c.setAttribute("aria-pressed",String(Number(c.dataset.m)===evDur))); }
+function renderEvTasks(show){
+  const box=$("ev-tasks"), ct=curTask();
+  const list=show?state.tasks.filter(t=>!t.done&&!t.sample).sort((a,b)=>(b===ct)-(a===ct)).slice(0,20):[];
+  box.hidden=!list.length;
+  box.innerHTML=list.length?`<span class="lbl">タスクから</span>`+list.map(t=>`<button type="button" class="chip" data-act="ev-task" data-id="${t.id}" aria-pressed="false"><span>${esc(t.title)}</span>${t.est?`<small>${estLabel(t.est)}</small>`:""}</button>`).join(""):"";
+}
 /* ---- sheets: event ---- */
 function openEvent(id,pre){
   const e=id?state.events.find(x=>x.id===id):null;
@@ -1628,6 +1666,10 @@ function openEvent(id,pre){
   $("ev-id").value=e?e.id:""; $("ev-title").value=e?e.title:""; $("ev-date").value=e?e.date:((pre&&pre.date)||cal.sel);
   $("ev-start").value=e?e.start||"":((pre&&pre.start)||""); $("ev-end").value=e?e.end||"":((pre&&pre.end)||""); $("ev-note").value=e?e.note||"":""; renderEvColors(e?e.color:((pre&&pre.color)||""));
   resetDel("ev-del",!e);
+  const st=$("ev-start").value, en=$("ev-end").value;
+  evDur=st&&en&&toMin(en)>toMin(st)?toMin(en)-toMin(st):0;
+  $("ev-durs").innerHTML=`<span class="lbl">長さ</span>${estChips(0,"ev-dur")}`; evMarkDur();
+  renderEvTasks(!e);
   openSheet("d-event"); if(!e) setTimeout(()=>$("ev-title").focus(),80);
 }
 /* ---- sheets: shift ---- */
@@ -2850,6 +2892,11 @@ document.addEventListener("click",e=>{
   const act=b.dataset.act, id=b.dataset.id, task=id?state.tasks.find(t=>t.id===id):null;
   if(act!=="task-del"&&armed) armed=null;
   if(act==="desk"){ e.preventDefault(); openDesk(); return; }
+  if(act==="new-est"){ const m=Number(b.dataset.m); taskEst=taskEst===m?0:m; renderTaskEst(); $("task-input").focus(); return; }
+  if(act==="task-est"&&task){ const m=Number(b.dataset.m); if(task.est===m) delete task.est; else task.est=m; save(); renderTasks(); return; }
+  if(act==="ev-dur"){ const m=Number(b.dataset.m); evDur=m; if(!$("ev-start").value){ evMarkDur(); $("ev-start").focus(); toast("開始時刻を入れると、終了が決まります。"); return; } evApplyDur(); return; }
+  if(act==="ev-task"&&task){ $("ev-title").value=task.title; document.querySelectorAll("#ev-tasks .chip").forEach(c=>c.setAttribute("aria-pressed",String(c===b)));
+    if(task.est){ evDur=task.est; if($("ev-start").value) evApplyDur(); else { evMarkDur(); $("ev-start").focus(); } } return; }
   switch(act){
     case "toggle": timer.running?pause():start(); break;
     case "reset": setPhase(timer.phase==="quick"?"focus":timer.phase,false); break;
@@ -2989,6 +3036,8 @@ function quick5(){
 }
 document.addEventListener("input",e=>{
   const el=e.target;
+  if(el.id==="ev-start"){ evApplyDur(); return; }
+  if(el.id==="ev-end"){ const st=$("ev-start").value, en=el.value; evDur=st&&en&&toMin(en)>toMin(st)?toMin(en)-toMin(st):0; evMarkDur(); return; }
   if(["sh-start","sh-end","sh-break","sh-wage","sh-date"].includes(el.id)){
     if(["sh-start","sh-end","sh-break"].includes(el.id)){ $("sh-types").dataset.type=""; renderShiftTypes(); }
     updateShiftPreview();
@@ -3035,7 +3084,9 @@ document.addEventListener("submit",e=>{
     state.money.budget=Math.max(0,Math.round(Number($("budget-input").value)||0)); money.editBudget=false; save(); renderMoney(); toast(state.money.budget?"予算を決めました。":"予算を外しました。");
   } else if(f.id==="task-form"){
     const inp=$("task-input"), v=inp.value.trim(); if(!v) return;
-    const t={id:uid(),title:v,done:false,steps:[],createdAt:Date.now()};
+    const pe=parseEst(v), est=taskEst||pe.est;
+    const t={id:uid(),title:pe.title,done:false,steps:[],createdAt:Date.now()}; if(est) t.est=est;
+    taskEst=0; renderTaskEst();
     state.tasks.push(t); const ct=curTask(); if(!ct||ct.sample) state.currentId=t.id;
     inp.value=""; openRows.clear(); openRows.add(t.id); rowsInit=true; save(); renderAll();
     const as=$("as-"+t.id); if(as){ as.focus(); toast("まず、2分でできる最初の一歩を。"); }
