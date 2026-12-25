@@ -517,6 +517,17 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
 .row-body .est-row{padding-block:4px 6px}
 .preview{margin-top:14px; padding:12px 14px; border-radius:10px; background:var(--accent-soft); font-size:13px}
 .preview b{font-family:var(--f-mono); font-weight:400; font-size:20px; display:block}
+.al-row{display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line)}
+.al-open{flex:1; min-width:0; text-align:left; padding-block:12px; min-height:68px; display:grid; align-content:center}
+.al-open b{font-family:var(--f-mono); font-variant-numeric:tabular-nums; font-weight:400; font-size:30px; line-height:1.2}
+.al-open small{font-size:12px; color:var(--ink-3); overflow-wrap:anywhere}
+.al-row.off .al-open b{color:var(--ink-3)}
+.al-time{font-family:var(--f-mono); font-size:40px; text-align:center; min-height:72px}
+.al-days{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin-top:6px}
+.al-days .chip{justify-content:center; min-height:44px; padding-inline:0; font-size:14px}
+.al-days .chip[aria-pressed="true"]{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.al-warn{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.al-warn .act,.set>.act{flex:none; white-space:nowrap}
 .sheet-actions{display:flex; gap:8px; margin-top:18px}
 .sheet-actions .done-btn{margin-top:0; flex:1}
 .sheet-actions .act{min-height:48px}
@@ -546,6 +557,7 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
     <p class="wordmark">ConTodo</p>
     <div class="top-links">
       <a class="link" href="/kb-cso/desk/" data-act="desk" title="タイムラインとメモの作業画面">デスク</a>
+      <button class="link" data-act="alarm" id="al-link" hidden>目覚まし</button>
       <button class="link" data-act="open-settings">設定</button>
     </div>
   </div>
@@ -899,6 +911,30 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
 <dialog id="d-detox" aria-labelledby="dx-t">
   <div class="grab"></div>
   <div id="dx-body"></div>
+</dialog>
+
+<dialog id="d-alarm" aria-labelledby="al-t">
+  <div class="grab"></div>
+  <p class="sheet-title" id="al-t">目覚まし</p>
+  <p class="sheet-sub" id="al-sub"></p>
+  <div id="al-body"></div>
+</dialog>
+
+<dialog id="d-alarm-edit" aria-labelledby="ae-t">
+  <div class="grab"></div>
+  <p class="sheet-title" id="ae-t">目覚まし</p>
+  <form class="frm" id="f-alarm" autocomplete="off">
+    <input type="hidden" id="ae-id">
+    <input class="inp al-time" type="time" id="ae-time" aria-label="鳴らす時刻" required>
+    <label>くり返す曜日（選ばなければ1回だけ）</label>
+    <div class="al-days" id="ae-days" role="group" aria-label="くり返す曜日"></div>
+    <label for="ae-label">名前（任意）</label>
+    <input class="inp" type="text" id="ae-label" maxlength="40" placeholder="例：早番、燃えるゴミ">
+    <div class="sheet-actions">
+      <button type="button" class="act danger" data-act="al-del" id="ae-del">削除</button>
+      <button type="submit" class="done-btn">保存</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="d-settings" aria-labelledby="set-t">
@@ -1383,7 +1419,7 @@ function dayRoll(){
 }
 setInterval(dayRoll,60000);
 setInterval(()=>{ if(view==="cal"&&ttOn()&&$("tt-scroll")) renderTT(); },60000);   // 現在時刻の線を動かす
-document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); syncSoon(600); tick(); syncWake(); clearNotifications(); dxTick(); dxRefresh(true); } });
+document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); syncSoon(600); tick(); syncWake(); clearNotifications(); dxTick(); dxRefresh(true); renderAlarm(); } });
 
 /* ================= tasks ================= */
 const openRows=new Set(); let armed=null, rowsInit=false;
@@ -2878,6 +2914,63 @@ $("import-file").addEventListener("change",async e=>{
   }catch(err){ $("import-note").textContent="読み込めませんでした。ConTodoで書き出したファイルを選んでください。"; }
 });
 
+/* ---------- 目覚まし（アプリ版） ----------
+   鳴らすのは端末のアラーム。ここでは時刻を決めて alarmConfig で渡すだけ。
+   どの端末で鳴らすかは人が決めるものなので、同期ファイル（state）には入れず、この端末にだけ保存する。
+   曜日なし＝1回だけ：at（鳴る時刻）を持ち、過ぎたら自然にオフになる。 */
+const AL_KEY="contodo.alarms", AL_SNZ=[5,10,15];
+let al={list:[],snooze:10}, alSig="";
+try{ const d=JSON.parse(localStorage.getItem(AL_KEY)); if(d&&Array.isArray(d.list)) al={list:d.list,snooze:AL_SNZ.includes(d.snooze)?d.snooze:10}; }catch(e){}
+const alNative=()=>{ const n=native(); return n&&n.alarmConfig?n:null; };
+function alAt(time,days,from){   // from より後で、次に鳴る時刻
+  const [h,m]=time.split(":").map(Number);
+  for(let i=0;i<8;i++){ const d=new Date(from); d.setDate(d.getDate()+i); d.setHours(h,m,0,0); if(d.getTime()>from&&(!days.length||days.includes(d.getDay()))) return d.getTime(); }
+  return 0;
+}
+const alNext=(a,now)=>!a.on?0:a.days.length?alAt(a.time,a.days,now):(a.at>now?a.at:0);
+const alSoonest=now=>al.list.reduce((b,a)=>{ const t=alNext(a,now); return t&&(!b||t<b)?t:b; },0);
+const alDays=d=>!d.length?"1回だけ":d.length===7?"毎日":d.join()==="1,2,3,4,5"?"平日":d.join()==="0,6"?"土日":d.map(x=>WD[x]).join("・");
+const alClock=t=>{ const d=new Date(t); return d.getHours()+":"+pad(d.getMinutes()); };
+function alWhen(t,now){
+  const k=dayKey(t), tm=new Date(now); tm.setDate(tm.getDate()+1); const d=new Date(t);
+  return (k===dayKey(now)?"今日 ":k===dayKey(tm)?"明日 ":`${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}） `)+alClock(t);
+}
+function alLeft(t,now){ const m=Math.max(1,Math.ceil((t-now)/60000)), h=Math.floor(m/60); return h>=24?`${Math.floor(h/24)}日${h%24?h%24+"時間":""}後`:h?`${h}時間${m%60?m%60+"分":""}後`:`${m}分後`; }
+function alPush(){ const n=alNative(); if(!n) return; const now=Date.now();
+  try{ n.alarmConfig(JSON.stringify({v:1,snooze:al.snooze,list:al.list.filter(a=>alNext(a,now)).map(a=>({id:a.id,time:a.time,days:a.days,at:a.at||0,label:a.label||""}))})); }catch(e){} }
+function alSave(){ try{ localStorage.setItem(AL_KEY,JSON.stringify(al)); }catch(e){} alPush(); renderAlarm(); }
+function alStatus(){ const n=alNative(); try{ return n?JSON.parse(n.alarmStatus()):{}; }catch(e){ return {}; } }
+function renderAlarm(){
+  const now=Date.now(), next=alNative()?alSoonest(now):0, link=$("al-link");
+  link.hidden=!native(); link.textContent=next&&next-now<DAY?"目覚まし "+alClock(next):"目覚まし";
+  if(!$("d-alarm").open) return;
+  if(!alNative()){ $("al-sub").textContent=""; $("al-body").innerHTML='<p class="msg">アプリ（APK）を最新版に入れ替えると使えます。</p>'; return; }
+  $("al-sub").textContent=next?`次は ${alWhen(next,now)}（${alLeft(next,now)}）`:"鳴る予定はありません。";
+  const st=alStatus(), warn=[];
+  if(st.notif===false) warn.push(["通知がオフです。ロック画面に止めるボタンが出ません。","notif"]);
+  if(st.full===false) warn.push(["ロック画面に全画面で出す許可がオフです。","full"]);
+  if(st.exact===false) warn.push(["正確な時刻に鳴らす許可がオフです。遅れることがあります。","exact"]);
+  if(st.vol===0) warn.push(["アラームの音量が0です。振動だけになります。","vol"]);
+  const html=warn.map(([t,k])=>`<div class="msg al-warn"><span>${t}</span><button class="act" data-act="al-fix" data-k="${k}">設定</button></div>`).join("")
+    +al.list.slice().sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0).map(a=>{ const on=!!alNext(a,now);
+      return `<div class="al-row${on?"":" off"}"><button class="al-open" data-act="al-edit" data-id="${a.id}"><b>${a.time.replace(/^0/,"")}</b><small>${alDays(a.days)}${a.label?" ・ "+esc(a.label):""}</small></button><input type="checkbox" class="switch" data-al="${a.id}" aria-label="${a.time} の目覚まし"${on?" checked":""}></div>`; }).join("")
+    +`<button class="done-btn" data-act="al-new">時刻を追加</button>
+    <div class="est-row" role="group" aria-label="スヌーズの間隔" style="margin-top:14px"><span class="lbl">スヌーズ</span>${AL_SNZ.map(m=>`<button class="chip" data-act="al-snz" data-m="${m}" aria-pressed="${al.snooze===m}">${m}分</button>`).join("")}</div>
+    <div class="set" style="border:0"><div class="set-l"><span>鳴り方を確かめる</span><small>押したら画面を消して待ってください。10秒後に鳴ります</small></div><button class="act" data-act="al-test">試す</button></div>
+    <p class="sheet-sub" style="margin:0">この端末だけで鳴ります。音は、端末の「アラーム音」と「アラームの音量」です。</p>`;
+  if(html!==alSig||!$("al-body").firstChild){ alSig=html; $("al-body").innerHTML=html; }
+}
+function openAlarm(){ alSig=""; openSheet("d-alarm"); renderAlarm(); }
+function alPickDays(d){ $("ae-days").innerHTML=[1,2,3,4,5,6,0].map(x=>`<button type="button" class="chip" data-act="al-day" data-d="${x}" aria-label="${WD[x]}曜日" aria-pressed="${d.includes(x)}">${WD[x]}</button>`).join(""); }
+function alEdit(a){
+  $("ae-id").value=a?a.id:""; $("ae-time").value=a?a.time:"07:00"; $("ae-label").value=a&&a.label||""; alPickDays(a?a.days:[]);
+  $("ae-del").hidden=!a; $("ae-t").textContent=a?"目覚ましを編集":"目覚ましを追加"; openSheet("d-alarm-edit");
+}
+// オンにする。1回だけのものは、次にその時刻が来る日を決め直す
+function alOn(a){ a.on=true; if(a.days.length) delete a.at; else a.at=alAt(a.time,[],Date.now()); }
+const alSay=a=>{ const now=Date.now(), t=alNext(a,now); if(t) toast(`${alWhen(t,now)} に鳴ります（${alLeft(t,now)}）。`); };
+setInterval(renderAlarm,20000);
+
 /* ---------- sheets ---------- */
 function openSheet(id){
   const d=$(id); if(d.open) return;
@@ -3007,6 +3100,14 @@ document.addEventListener("click",e=>{
     /* calendar */
     case "cal-prev": if(ttOn()) ttShift(-1); else shiftMonth(-1); break;
     case "cal-next": if(ttOn()) ttShift(1); else shiftMonth(1); break;
+    case "alarm": openAlarm(); break;
+    case "al-new": alEdit(null); break;
+    case "al-edit": alEdit(al.list.find(a=>a.id===id)); break;
+    case "al-day": b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true")); break;
+    case "al-snz": al.snooze=Number(b.dataset.m); alSave(); break;
+    case "al-fix": { const n=alNative(); if(n) n.alarmFix(b.dataset.k); break; }
+    case "al-test": { const n=alNative(); if(n){ n.alarmTest(); toast("10秒後に鳴ります。画面を消して待ってください。"); } break; }
+    case "al-del": al.list=al.list.filter(a=>a.id!==$("ae-id").value); alSave(); openAlarm(); toast("目覚ましを消しました。"); break;
     case "sync-new": syncPick("new"); break;
     case "sync-open": syncPick("open"); break;
     case "sync-now": syncRun(true); break;
@@ -3107,6 +3208,7 @@ document.addEventListener("change",e=>{
     const t=state.tasks.find(x=>x.id===el.dataset.tid), s=t&&t.steps.find(x=>x.id===el.dataset.sid);
     if(s){ s.done=el.checked; if(el.checked){ s.doneAt=Date.now(); buzz(VIB.tap); } else delete s.doneAt; save(); renderAll(); }
   }
+  if(el.dataset&&el.dataset.al){ const a=al.list.find(x=>x.id===el.dataset.al); if(a){ if(el.checked) alOn(a); else a.on=false; alSave(); if(a.on) alSay(a); } return; }
   if(el.id==="dx-nudge"||el.id==="dx-bed-on"){ state.detox[el.id==="dx-nudge"?"nudge":"bedOn"]=el.checked; save(); dxPushConfig(); return; }
   if(el.id==="dx-bed"){ if(/^\d{2}:\d{2}$/.test(el.value)){ state.detox.bed=el.value; save(); dxPushConfig(); } return; }
   if(el.classList&&el.classList.contains("switch")&&el.id.startsWith("s-")){
@@ -3133,6 +3235,11 @@ document.addEventListener("submit",e=>{
   e.preventDefault(); const f=e.target;
   if(f.id==="budget-form"){
     state.money.budget=Math.max(0,Math.round(Number($("budget-input").value)||0)); money.editBudget=false; save(); renderMoney(); toast(state.money.budget?"予算を決めました。":"予算を外しました。");
+  } else if(f.id==="f-alarm"){
+    const time=$("ae-time").value; if(!/^\d{2}:\d{2}$/.test(time)) return;
+    let a=al.list.find(x=>x.id===$("ae-id").value); if(!a){ a={id:uid()}; al.list.push(a); }
+    a.time=time; a.label=$("ae-label").value.trim(); a.days=[...$("ae-days").querySelectorAll('[aria-pressed="true"]')].map(x=>Number(x.dataset.d)).sort((x,y)=>x-y);
+    alOn(a); alSave(); openAlarm(); alSay(a);
   } else if(f.id==="task-form"){
     const inp=$("task-input"), v=inp.value.trim(); if(!v) return;
     const pe=parseEst(v), est=taskEst||pe.est;
@@ -3211,6 +3318,7 @@ function conAction(a){
   else if(a==="park"){ setTimeout(()=>{ openSheet("d-park"); $("park-input").focus(); },150); }
   else if(a==="cal"||a==="today"){ const n=new Date(); cal.y=n.getFullYear(); cal.m=n.getMonth()+1; cal.sel=dayKey(Date.now()); cal.mode="plan"; saveCal(); setView("cal"); }
   else if(a==="day"){ const k=dayKey(Date.now()), p=parseKey(k); cal.y=p.y; cal.m=p.m; cal.sel=k; cal.ttStart=k; cal.ttScrolled=false; cal.mode="plan"; cal.stamp=null; if(cal.layout==="month") cal.layout="3day"; saveCal(); setView("cal"); }
+  else if(a==="alarm") setTimeout(openAlarm,150);
   else if(a==="timer") setView("timer");
   else if(a==="tasks") setView("tasks");
   else if(a==="money"){ money.ym=thisYM(); setView("money"); }
@@ -3224,6 +3332,7 @@ else if(deskWanted()) openDesk();
 applyTheme();
 // デトックス：設定を端末に渡し、画面時間を取り、「置く」の最中に戻ってきたときは続きを出す
 dxPushConfig(); dxRefresh(true); dxTick();
+alPush(); renderAlarm();
 if(!params.get("action")&&state.detox.session&&!$("d-detox").open) setTimeout(openDetox,200);
 if(location.search){ try{ history.replaceState(history.state,"",location.pathname); }catch(e){} }
 requestAnimationFrame(fitRing);
