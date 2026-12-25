@@ -154,6 +154,11 @@ button{cursor:pointer; background:none; border:0; padding:0; touch-action:manipu
 .list{list-style:none; margin:8px 0 0; padding:0}
 .row{border-bottom:1px solid var(--line)}
 .row-head{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding-block:16px; min-height:56px}
+.row-line{display:flex; align-items:center}
+.row-line .row-head{flex:1; min-width:0}
+.tick{flex:none; width:44px; min-height:56px; margin-left:-11px; display:grid; place-items:center}
+.tick i{width:22px; height:22px; border:1px solid var(--ink-3); border-radius:50%}
+.tick:active i{background:var(--rest); border-color:var(--rest)}
 .row-title{flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px}
 .row.is-done .row-title{color:var(--ink-3); text-decoration:line-through; text-decoration-thickness:1px}
 .row-meta{font-family:var(--f-mono); font-size:12px; color:var(--ink-3); white-space:nowrap}
@@ -546,6 +551,7 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
 /* toast：シートの上にも出る */
 .toast{position:fixed; inset:auto; left:50%; bottom:calc(var(--tabbar) + env(safe-area-inset-bottom) + 14px); transform:translateX(-50%); margin:0; border:0; overflow:visible;
   background:var(--ink); color:var(--bg); padding:10px 18px; border-radius:999px; font-size:13px; line-height:1.5; width:max-content; max-width:calc(100% - 40px); text-align:center; z-index:9}
+.toast button{margin-left:14px; padding:6px 2px; font-size:13px; color:inherit; text-decoration:underline; text-underline-offset:3px}
 .flash{animation:flash 1.2s ease-out}
 @keyframes flash{0%{background:var(--accent-soft)}100%{background:var(--bg)}}
 @media (prefers-reduced-motion: reduce){ .ring .prog,.chev,.play,.switch,.switch::after{transition:none} .flash{animation:none} }
@@ -1030,11 +1036,12 @@ if(!cqOK){ if(window.ResizeObserver) new ResizeObserver(fitRing).observe($("ring
 /* ---------- toast（シートより上に出す） ---------- */
 const toastEl=$("toast"), canPop=typeof toastEl.showPopover==="function";
 if(!canPop){ toastEl.removeAttribute("popover"); toastEl.hidden=true; }
-function toast(msg){
+function toast(msg,undo){   // undo＝「元に戻す」で呼ぶ処理（あるときは長めに出す）
   toastEl.textContent=msg;
+  if(undo){ const u=document.createElement("button"); u.type="button"; u.textContent="元に戻す"; u.onclick=()=>{ if(canPop){ try{ toastEl.hidePopover(); }catch(e){} } else toastEl.hidden=true; undo(); }; toastEl.append(u); }
   if(canPop){ try{ toastEl.hidePopover(); }catch(e){} try{ toastEl.showPopover(); }catch(e){} } else toastEl.hidden=false;
   clearTimeout(toast.t);
-  toast.t=setTimeout(()=>{ if(canPop){ try{ toastEl.hidePopover(); }catch(e){} } else toastEl.hidden=true; },2800);
+  toast.t=setTimeout(()=>{ if(canPop){ try{ toastEl.hidePopover(); }catch(e){} } else toastEl.hidden=true; },undo?6000:2800);
 }
 
 function sampleState(){
@@ -1425,34 +1432,37 @@ document.addEventListener("visibilitychange",()=>{ if(visible()){ dayRoll(); syn
 /* ================= tasks ================= */
 const openRows=new Set(); let armed=null, rowsInit=false;
 function arm(key,rerender){ if(armed!==key){ armed=key; rerender(); clearTimeout(arm.t); arm.t=setTimeout(()=>{ armed=null; rerender(); },3000); return false; } armed=null; return true; }
+function taskUndo(id){ const t=state.tasks.find(x=>x.id===id); if(t){ t.done=false; delete t.doneAt; save(); renderAll(); } }
 function renderTasks(){
   renderTaskEst();
   const ct=curTask(), el=$("tasks");
-  const sorted=[...state.tasks.filter(t=>!t.done),...state.tasks.filter(t=>t.done)];
+  // 完了したものは一覧から消える。記録としては残し（カレンダーの「進捗」）、そこから戻せる。
+  // 行ごと消すと、同期で合わせたときに別の端末から戻ってきてしまう
+  const sorted=state.tasks.filter(t=>!t.done);
   if(ct&&!rowsInit){ rowsInit=true; openRows.add(ct.id); }
-  if(!sorted.length){ el.innerHTML='<li><p class="empty">まだありません。気になっていることを1つ書いてください。</p></li>'; }
+  if(!sorted.length){ el.innerHTML='<li><p class="empty">'+(state.tasks.some(t=>!t.sample)?"残っているタスクはありません。":"まだありません。気になっていることを1つ書いてください。")+'</p></li>'; }
   else el.innerHTML=sorted.map(t=>{
     const done=t.steps.filter(s=>s.done).length, tot=t.steps.length, open=openRows.has(t.id), isNow=ct&&ct.id===t.id;
-    return `<li class="row ${open?"open":""} ${t.done?"is-done":""}">
-      <button class="row-head" data-act="row" data-id="${t.id}" aria-expanded="${open}">
+    return `<li class="row ${open?"open":""}">
+      <div class="row-line"><button class="tick" data-act="task-done" data-id="${t.id}" aria-label="${esc(t.title)} を完了にする"><i></i></button><button class="row-head" data-act="row" data-id="${t.id}" aria-expanded="${open}">
         <span class="row-title">${esc(t.title)}${isNow?'<span class="tag">いま</span>':""}${t.sample?'<span class="tag ex">例</span>':""}</span>
         <span class="row-meta">${t.est?estLabel(t.est)+" · ":""}${done}/${tot}</span>
         <svg class="chev" viewBox="0 0 10 10"><path d="M3 1.5 7 5 3 8.5"/></svg>
-      </button>
+      </button></div>
       ${open?`<div class="row-body">
         <ul class="steps">${t.steps.map(s=>`<li class="step ${s.done?"done":""}">
           <input type="checkbox" class="check" id="s-${s.id}" data-act="step-toggle" data-tid="${t.id}" data-sid="${s.id}" ${s.done?"checked":""}>
           <label for="s-${s.id}">${esc(s.text)}</label>
           <button class="x" data-act="step-del" data-tid="${t.id}" data-sid="${s.id}" aria-label="この一歩を消す">×</button></li>`).join("")}</ul>
-        ${t.done?"":`<div class="est-row" role="group" aria-label="目安時間"><span class="lbl">目安</span>${estChips(t.est,"task-est",t.id)}</div>`}
+        <div class="est-row" role="group" aria-label="目安時間"><span class="lbl">目安</span>${estChips(t.est,"task-est",t.id)}</div>
         <form class="field add-step" data-tid="${t.id}">
           <input type="text" id="as-${t.id}" placeholder="一歩を足す（2〜5分でできること）" autocomplete="off" enterkeyhint="done">
           <button type="submit">追加</button>
         </form>
         <div class="actions">
-          ${!t.done&&!isNow?`<button class="act primary" data-act="pick" data-id="${t.id}">これをやる</button>`:""}
-          ${!t.done&&isNow?`<button class="act primary" data-act="go-timer">タイマーへ</button>`:""}
-          ${t.done?`<button class="act" data-act="task-undo" data-id="${t.id}">未完了に戻す</button>`:`<button class="act" data-act="task-done" data-id="${t.id}">完了</button>`}
+          ${!isNow?`<button class="act primary" data-act="pick" data-id="${t.id}">これをやる</button>`:""}
+          ${isNow?`<button class="act primary" data-act="go-timer">タイマーへ</button>`:""}
+          <button class="act" data-act="task-done" data-id="${t.id}">完了</button>
           <button class="act danger ${armed==="task:"+t.id?"armed":""}" data-act="task-del" data-id="${t.id}">${armed==="task:"+t.id?"もう一度で削除":"削除"}</button>
         </div>
       </div>`:""}
@@ -1654,7 +1664,7 @@ function renderCalPanel(){
     const p=progressOf(k);
     h+=`<div class="panel-head"><h3>${title}</h3><span class="mono" style="font-size:13px;color:var(--ink-2)">${hn?esc(hn)+" ・ ":""}${p.min}分 ・ ${p.pomos}ポモドーロ</span></div>`;
     if(!p.min&&!p.tasks.length&&!p.steps.length) h+=`<p class="empty" style="padding-block:12px">${k>dayKey(Date.now())?"まだ来ていない日です。":"この日の記録はありません。"}</p>`;
-    p.tasks.forEach(t=>{ h+=`<div class="item"><span class="t">完了</span><span class="m">${esc(t.title)}</span></div>`; });
+    p.tasks.forEach(t=>{ h+=`<div class="item"><span class="t">完了</span><span class="m">${esc(t.title)}</span><button class="act" data-act="task-undo" data-id="${t.id}">戻す</button></div>`; });
     p.steps.forEach(s=>{ h+=`<div class="item"><span class="t">一歩</span><span class="m">${esc(s.text)}<small>${esc(s.task)}</small></span></div>`; });
     const byTask={}; p.sessions.forEach(s=>{ const t=state.tasks.find(x=>x.id===s.taskId); const n=t?t.title:"タスクなし"; byTask[n]=(byTask[n]||0)+s.min; });
     Object.entries(byTask).forEach(([n,mn])=>{ h+=`<div class="item"><span class="t">集中</span><span class="m">${esc(n)}</span><span class="r">${mn}分</span></div>`; });
@@ -3091,8 +3101,8 @@ document.addEventListener("click",e=>{
     case "step-del": { const t=state.tasks.find(x=>x.id===b.dataset.tid); if(t){ t.steps=t.steps.filter(x=>x.id!==b.dataset.sid); save(); renderAll(); } break; }
     case "row": if(openRows.has(id)) openRows.delete(id); else openRows.add(id); renderTasks(); break;
     case "pick": state.currentId=id; save(); renderAll(); toast("タイマー画面に表示します。"); break;
-    case "task-done": if(task){ task.done=true; task.doneAt=Date.now(); openRows.delete(id); save(); renderAll(); toast("完了にしました。"); } break;
-    case "task-undo": if(task){ task.done=false; delete task.doneAt; save(); renderAll(); } break;
+    case "task-done": if(task){ task.done=true; task.doneAt=Date.now(); openRows.delete(id); buzz(VIB.tap); save(); renderAll(); toast("完了しました。",()=>taskUndo(id)); } break;
+    case "task-undo": taskUndo(id); toast("タスクに戻しました。"); break;
     case "task-del":
       if(arm("task:"+id,renderTasks)){ state.tasks=state.tasks.filter(t=>t.id!==id); openRows.delete(id); save(); renderAll(); toast("削除しました。"); }
       break;
