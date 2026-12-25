@@ -558,7 +558,8 @@ select.inp{appearance:none; -webkit-appearance:none; background-image:linear-gra
     <div class="top-links">
       <a class="link" href="/kb-cso/desk/" data-act="desk" title="タイムラインとメモの作業画面">デスク</a>
       <button class="link" data-act="alarm" id="al-link" hidden>目覚まし</button>
-      <button class="link" data-act="open-settings">設定</button>
+      <button class="link" data-act="sync-perm" id="sync-link" hidden>同期を再開</button>
+      <button class="link" data-act="open-settings" id="set-link">設定</button>
     </div>
   </div>
 </header>
@@ -1065,7 +1066,7 @@ function migrate(s){
   ["deadline","draftBy","baseDate","checkDate"].forEach(k=>{ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s.wgoal[k]))) s.wgoal[k]=wgoalDefault()[k]; });
   if(!Array.isArray(s.wgoal.alt)) s.wgoal.alt=[];
   if(!Array.isArray(s.wlogs)) s.wlogs=[];
-  delete s.syncRev;   // 同期ファイルにだけ書く目印（syncPayload）
+  delete s.syncRev; delete s.syncHist;   // 同期ファイルにだけ書く目印（syncPayload）
   return s;
 }
 let state;
@@ -2724,7 +2725,7 @@ const NUMS=[["focus","集中","分",5,60,5],["short","小休憩","分",1,15,1],[
    いつも id ごと・upd の新しいほうで合わせる（削除は deleted:true で伝わる）。 */
 const SYNC_KEY="contodo.sync", DEVICE_SETTINGS=["notify","wake","vibrate","sound","evStart","evEnd"];
 let syncMeta={}; try{ syncMeta=JSON.parse(localStorage.getItem(SYNC_KEY))||{}; }catch(e){}
-const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,base:syncMeta.base,at:syncMeta.at})); }catch(e){} };
+const saveSyncMeta=()=>{ try{ localStorage.setItem(SYNC_KEY,JSON.stringify({kind:syncMeta.kind,name:syncMeta.name,lastRev:syncMeta.lastRev,base:syncMeta.base,hist:syncMeta.hist,at:syncMeta.at})); }catch(e){} };
 const syncNative=()=>{ const n=native(); return n&&n.syncPick&&n.syncRead&&n.syncWrite?n:null; };
 const fsaOK=()=>!native()&&typeof window.showSaveFilePicker==="function"&&typeof window.showOpenFilePicker==="function";
 let syncStatus="", syncNeedPerm=false, syncBusy=false, syncT=0, syncId=0; const syncWait={};
@@ -2749,6 +2750,9 @@ async function syncWrite(text){
 // 端末ごとの設定（通知・画面オン・振動・音）と、いま進行中の「置く」は、同期しない
 function syncPayload(){ const o=JSON.parse(JSON.stringify(state)); if(o.detox) o.detox.session=null; DEVICE_SETTINGS.forEach(k=>{ delete o.settings[k]; });
   o.syncRev=o.rev; return o; }   // syncRev＝ConTodoが最後に書いた版。Grauは rev だけを上げるので、古い版に書き足されたことが分かる
+// syncHist＝その版までに取り込み済みの版の一覧（新しい60件）。ドライブの古い控えを読んだ端末が、
+// ほかの端末の変更を知らないまま上書きしたことを、rev の大小だけでなく一覧で見分ける
+const histOf=(...a)=>[...new Set(a.flat().map(Number).filter(n=>n>0))].sort((x,y)=>x-y).slice(-60);
 const wrUpd=x=>Number(x&&x.upd)||0;
 const wrWins=(a,b)=>wrUpd(a)>wrUpd(b)||(wrUpd(a)===wrUpd(b)&&!!(a&&a.deleted)&&!(b&&b.deleted));
 const wrList=a=>(Array.isArray(a)?a:[]).filter(w=>w&&w.id);
@@ -2793,6 +2797,14 @@ async function syncRun(manual){
     // 古い版に書き足されたファイル：取り込むとこちらの変更が消えるので、こちらを土台に合わせる
     const seen=remote?Number(remote.syncRev)||lr:0;
     if(act==="pull"&&seen<(Number(syncMeta.base)||0)){ act="merge"; remote.rev=0; }
+    const base=Number(syncMeta.base)||0, hist=histOf(syncMeta.hist||[],base), rh=remote&&Array.isArray(remote.syncHist)?histOf(remote.syncHist):null;
+    let stale=false;
+    // 向こうは、この端末が前に書いた（取り込んだ）版を知らずに書いている → 置き換えずに合わせる
+    if(act==="pull"&&rh&&rh.length&&base>=rh[0]&&!rh.includes(base)) act="merge";
+    // 版の番号は古いが、まだ取り込んでいない内容 → 上書きせずに合わせる
+    else if(act==="push"&&rh&&hist.length&&seen>=hist[0]&&!hist.includes(seen)) act="merge";
+    // 取り込み済みの古い控えを読んだだけ → 何もしない（合わせると、消したものが戻る）
+    else if(act==="merge"&&lr<last&&ll<=last&&hist.includes(seen)){ act="none"; stale=true; }
     // 執筆記録は rev の判定と別に、片方にしかない分を必ず残す
     let back=false;
     if(remote&&act!=="merge"){
@@ -2804,11 +2816,11 @@ async function syncRun(manual){
         if(view==="write") renderWrite(); act="push";
       } else if(act==="none"&&mine) act="push";
     }
-    let rev=0; const put=async()=>{ const o=syncPayload(); rev=Number(o.rev)||0; await syncWrite(JSON.stringify(o)); };   // 書いている間に変えた分は、次の同期に回す
+    let rev=0; const put=async()=>{ const o=syncPayload(); rev=Number(o.rev)||0; o.syncHist=histOf(hist,rh||[],seen,rev); await syncWrite(JSON.stringify(o)); };   // 書いている間に変えた分は、次の同期に回す
     if(act==="pull"){ applyRemote(remote); if(back) await put(); if(manual) toast("他の端末の変更を取り込みました。"); }
     else if(act==="merge"){ applyRemote(mergeStates(syncPayload(),remote)); await put(); if(manual) toast("両方の変更を合わせました。"); }
     else if(act==="push") await put();
-    syncMeta.lastRev=rev||Number(state.rev)||0; syncMeta.base=rev||seen; syncMeta.at=Date.now(); saveSyncMeta(); syncNeedPerm=false;
+    syncMeta.lastRev=rev||Number(state.rev)||0; syncMeta.base=rev||(stale?base:seen); syncMeta.hist=histOf(hist,rh||[],seen,rev); syncMeta.at=Date.now(); saveSyncMeta(); syncNeedPerm=false;
     syncStatus=""; if(manual&&act!=="pull"&&act!=="merge") toast("同期しました。");
   }catch(e){
     if(e&&e.perm){ syncNeedPerm=true; syncStatus="同期を続けるには、「同期を再開」を押してください"; }
@@ -2837,12 +2849,17 @@ async function syncOff(){
   try{ const n=syncNative(); if(n&&n.syncClear) n.syncClear(); }catch(e){}
   syncStatus=""; syncNeedPerm=false; renderSync(); toast("同期をやめました。ドライブのファイルは、そのまま残ります。");
 }
+const verStr=t=>{ if(!t) return "—"; const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 function renderSync(){
+  // 止まっていることに、設定を開かなくても気づけるように
+  $("sync-link").hidden=!(syncMeta.kind&&syncNeedPerm);
+  const bad=!!syncMeta.kind&&!syncNeedPerm&&/^同期できません/.test(syncStatus)&&Date.now()-(syncMeta.at||0)>DAY;
+  $("set-link").textContent=bad?"設定 !":"設定"; $("set-link").setAttribute("aria-label",bad?"設定（同期が止まっています）":"設定");
   const st=$("sync-state"); if(!st) return;
   const n=syncNative(), can=!!n||fsaOK(), on=!!syncMeta.kind, at=syncMeta.at?new Date(syncMeta.at):null;
   st.textContent=on?`同期中：${syncMeta.name||"ファイル"}`:"同期していません";
   let note;
-  if(on) note=syncStatus||(at?`最後に同期：${at.getMonth()+1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())}。変えると、数秒後に自動で書き込みます。`:"");
+  if(on) note=syncStatus||(at?`最後に同期：${at.getMonth()+1}/${at.getDate()} ${pad(at.getHours())}:${pad(at.getMinutes())}。変えると、数秒後に自動で書き込みます。この端末の内容は ${verStr(state.rev)} の版です（ほかの端末と同じなら、そろっています）。`:"");
   else if(n) note="Googleドライブのファイルを使います。使うアカウントを選んで、「新しく作る」。もう一方の端末（PC）では、同じファイルを選びます。";
   else if(fsaOK()) note="PCの「Google ドライブ」フォルダ（デスクトップ版アプリ）の中に、ファイルを作る／選びます。スマホのアプリ版でも、同じファイルを選びます。";
   else if(native()) note="アプリを最新版にすると、同期できます。";
